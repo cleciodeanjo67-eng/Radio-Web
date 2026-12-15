@@ -221,7 +221,6 @@
             return true;
         }
 
-        // Mantém a faixa atual tocando sem interromper ao adicionar novas faixas
         if (preservePlayback && (isCurrentlyPlaying || hasInitializedTrack)) {
             let foundIdx = -1;
             if (previousId) {
@@ -247,14 +246,7 @@
     }
 
     async function loadCatalog(preservePlayback = true) {
-        const localRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (localRaw) {
-            try {
-                const localParsed = JSON.parse(localRaw);
-                if (applyCatalogData(localParsed, preservePlayback)) return;
-            } catch (e) {}
-        }
-
+        // 1. Prioriza o catalog.json público do site/repositório para funcionar em qualquer navegador e celular
         const urls = [
             `./catalog.json?t=${Date.now()}`,
             `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${CATALOG_PATH}?t=${Date.now()}`
@@ -265,8 +257,20 @@
                 const res = await fetch(url, { cache: "no-store" });
                 if (res.ok) {
                     const data = await res.json();
-                    if (applyCatalogData(data, preservePlayback)) return;
+                    if (applyCatalogData(data, preservePlayback)) {
+                        try { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+                        return;
+                    }
                 }
+            } catch (e) {}
+        }
+
+        // 2. Reserva local caso esteja abrindo sem servidor ou sem acesso ao JSON remoto
+        const localRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (localRaw) {
+            try {
+                const localParsed = JSON.parse(localRaw);
+                if (applyCatalogData(localParsed, preservePlayback)) return;
             } catch (e) {}
         }
 
@@ -371,7 +375,7 @@
         } else {
             audio.removeAttribute("src");
             audio.load();
-            playerMsg.textContent = "Áudio não encontrado neste navegador. Envie o arquivo no painel.";
+            playerMsg.textContent = "Áudio não encontrado para esta faixa.";
         }
 
         renderPlaylist();
@@ -399,7 +403,7 @@
         if (!audio.src) {
             const src = await getAudioObjectUrl(track);
             if (!src) {
-                playerMsg.textContent = "Áudio não encontrado neste navegador. Envie o arquivo no painel.";
+                playerMsg.textContent = "Áudio não encontrado para esta faixa.";
                 return;
             }
             audio.src = src;
