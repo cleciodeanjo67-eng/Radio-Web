@@ -34,8 +34,10 @@
         .btn-save:hover { background: #15803d; }
         .btn-delete { background: #ef4444; padding: 8px 12px; font-size: 13px; }
         .btn-delete:hover { background: #dc2626; }
+        .btn-test { background: #6366f1; padding: 8px 12px; font-size: 13px; }
+        .btn-test:hover { background: #4f46e5; }
 
-        .status { margin-top: 12px; font-size: 14px; text-align: center; color: #38bdf8; word-break: break-word; min-height: 20px; }
+        .status { margin-top: 12px; font-size: 14px; text-align: center; color: #38bdf8; word-break: break-word; min-height: 20px; white-space: pre-line; }
         .status.error { color: #f87171; font-weight: bold; }
         .status.success { color: #4ade80; font-weight: bold; }
 
@@ -54,7 +56,10 @@
     <h1>🎛️ Painel de Músicas</h1>
 
     <div class="card">
-        <h2>📁 Pasta / Banda / Cantor</h2>
+        <div class="row-btn" style="justify-content: space-between; margin-bottom: 12px;">
+            <h2 style="margin-bottom: 0;">📁 Pasta / Banda / Cantor</h2>
+            <button class="btn-test" onclick="testGitHubConnection()">Testar Conexão GitHub</button>
+        </div>
         <div class="form-group">
             <label>Escolha uma pasta existente ou digite o nome de uma nova para criar</label>
             <div class="row-btn">
@@ -96,7 +101,7 @@
     const GITHUB_BRANCH = "main";
     const CATALOG_PATH = "radio-web/catalog.json";
     const MUSIC_BASE_DIR = "radio-web/musicas";
-    const CHAVE_EMBUTIDA = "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";
+    const CHAVE_EMBUTIDA = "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";
 
     const LOCAL_STORAGE_KEY = "radio_web_catalog_local_v1";
     const DB_NAME = "RadioWebAudioDB";
@@ -105,6 +110,15 @@
     let catalog = {};
     let currentFolder = "";
     let catalogSha = null;
+
+    function getCleanToken() {
+        return String(CHAVE_EMBUTIDA || "").trim();
+    }
+
+    function hasValidToken() {
+        const t = getCleanToken();
+        return Boolean(t && t !== "COLE_SUA_CHAVE_AQUI");
+    }
 
     function openAudioDB() {
         return new Promise((resolve, reject) => {
@@ -142,10 +156,6 @@
     window.addEventListener("DOMContentLoaded", async () => {
         await fetchCatalog();
     });
-
-    function hasValidToken() {
-        return Boolean(CHAVE_EMBUTIDA && CHAVE_EMBUTIDA.trim() !== "" && CHAVE_EMBUTIDA !== "COLE_SUA_CHAVE_AQUI");
-    }
 
     function setStatus(msg, type = "") {
         const el = document.getElementById("syncStatus");
@@ -192,7 +202,7 @@
     async function repoContentsRequest(filePath, method = "GET", bodyObj = null) {
         const headers = { "Accept": "application/vnd.github+json" };
         if (hasValidToken()) {
-            headers["Authorization"] = `Bearer ${CHAVE_EMBUTIDA.trim()}`;
+            headers["Authorization"] = `Bearer ${getCleanToken()}`;
         }
         if (bodyObj) {
             headers["Content-Type"] = "application/json";
@@ -209,9 +219,24 @@
 
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            throw new Error(data.message || `Erro HTTP ${res.status}`);
+            throw new Error(`[HTTP ${res.status}] ${data.message || "Falha na API do GitHub"}`);
         }
         return data;
+    }
+
+    async function testGitHubConnection() {
+        if (!hasValidToken()) {
+            setStatus("Chave vazia ou inválida em CHAVE_EMBUTIDA.", "error");
+            return;
+        }
+        try {
+            setStatus("Testando acesso ao repositório e ao catalog.json...");
+            const data = await repoContentsRequest(CATALOG_PATH, "GET");
+            catalogSha = data.sha || null;
+            setStatus(`✅ Conexão OK! Arquivo "${CATALOG_PATH}" encontrado na branch "${GITHUB_BRANCH}".`, "success");
+        } catch (err) {
+            setStatus(`❌ Falha na conexão com o GitHub:\n${err.message}`, "error");
+        }
     }
 
     function buildCleanCatalog() {
@@ -268,6 +293,7 @@
                 }
             } catch (err) {
                 loadLocalBackup();
+                setStatus(`⚠️ Não foi possível ler o catalog.json remoto:\n${err.message}`, "error");
             }
         } else {
             loadLocalBackup();
@@ -281,7 +307,7 @@
         saveLocalBackup();
 
         if (!hasValidToken()) {
-            return false;
+            throw new Error("Sem chave válida configurada para enviar ao GitHub.");
         }
 
         try {
@@ -339,6 +365,9 @@
             return;
         }
 
+        const previousCatalog = JSON.parse(JSON.stringify(catalog));
+        const previousFolder = currentFolder;
+
         if (!catalog[name]) catalog[name] = [];
         currentFolder = name;
         input.value = "";
@@ -346,16 +375,15 @@
         renderTracks();
 
         try {
-            setStatus("Reescrevendo JSON com a nova pasta...");
-            const synced = await syncCatalogToRepo(`Cria pasta ${name}`);
-            setStatus(
-                synced
-                    ? `✅ Pasta "${name}" publicada para todos os dispositivos!`
-                    : `⚠️ Pasta "${name}" salva só neste navegador (sem chave do GitHub).`,
-                "success"
-            );
+            setStatus("Enviando nova pasta para o GitHub...");
+            await syncCatalogToRepo(`Cria pasta ${name}`);
+            setStatus(`✅ Pasta "${name}" publicada no GitHub para todos os dispositivos!`, "success");
         } catch (err) {
-            setStatus("Erro ao salvar pasta: " + err.message, "error");
+            catalog = previousCatalog;
+            currentFolder = previousFolder;
+            renderFolders();
+            renderTracks();
+            setStatus(`❌ Não enviou a pasta para o GitHub:\n${err.message}`, "error");
         }
     }
 
@@ -363,12 +391,11 @@
         if (!currentFolder || !catalog[currentFolder]) return;
         if (!confirm(`Tem certeza que deseja excluir a pasta "${currentFolder}" e todas as músicas dela?`)) return;
 
+        const previousCatalog = JSON.parse(JSON.stringify(catalog));
+        const previousFolder = currentFolder;
         const deletedList = catalog[currentFolder] || [];
-        for (const t of deletedList) {
-            await deleteAudioBlob(t.id);
-        }
-
         const deletedName = currentFolder;
+
         delete catalog[currentFolder];
         const remainingKeys = Object.keys(catalog);
         currentFolder = remainingKeys.length > 0 ? remainingKeys[0] : "";
@@ -377,11 +404,18 @@
         renderTracks();
 
         try {
-            setStatus("Atualizando JSON...");
-            const synced = await syncCatalogToRepo(`Remove pasta ${deletedName}`);
-            setStatus(synced ? `✅ Pasta "${deletedName}" removida para todos!` : `✅ Pasta "${deletedName}" removida!`, "success");
+            setStatus("Atualizando pasta no GitHub...");
+            await syncCatalogToRepo(`Remove pasta ${deletedName}`);
+            for (const t of deletedList) {
+                await deleteAudioBlob(t.id);
+            }
+            setStatus(`✅ Pasta "${deletedName}" removida do GitHub!`, "success");
         } catch (err) {
-            setStatus("Erro ao remover pasta: " + err.message, "error");
+            catalog = previousCatalog;
+            currentFolder = previousFolder;
+            renderFolders();
+            renderTracks();
+            setStatus(`❌ Erro ao remover pasta no GitHub:\n${err.message}`, "error");
         }
     }
 
@@ -401,6 +435,11 @@
             return;
         }
 
+        if (!hasValidToken()) {
+            setStatus("❌ Chave do GitHub não configurada para enviar músicas.", "error");
+            return;
+        }
+
         const btn = document.getElementById("btnAdd");
         btn.disabled = true;
 
@@ -411,20 +450,17 @@
             const repoFilePath = `${MUSIC_BASE_DIR}/${folderSlug}/${trackId}_${cleanFileName}`;
             const rawAudioUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${repoFilePath}`;
 
+            setStatus("Enviando arquivo de áudio para o GitHub...");
+            const base64Audio = await fileToBase64(file);
+            await repoContentsRequest(repoFilePath, "PUT", {
+                message: `Upload musica: ${title}`,
+                content: base64Audio,
+                branch: GITHUB_BRANCH
+            });
+
             await saveAudioBlob(trackId, file);
 
             if (!catalog[currentFolder]) catalog[currentFolder] = [];
-
-            if (hasValidToken()) {
-                setStatus("Enviando arquivo de música...");
-                const base64Audio = await fileToBase64(file);
-                await repoContentsRequest(repoFilePath, "PUT", {
-                    message: `Upload musica: ${title}`,
-                    content: base64Audio,
-                    branch: GITHUB_BRANCH
-                });
-            }
-
             catalog[currentFolder].push({
                 id: trackId,
                 title: title,
@@ -432,25 +468,20 @@
                 folder: currentFolder,
                 filePath: repoFilePath,
                 remoteUrl: rawAudioUrl,
-                url: hasValidToken() ? rawAudioUrl : ""
+                url: rawAudioUrl
             });
 
-            renderTracks();
-            setStatus("Reescrevendo catalog.json...");
-            const synced = await syncCatalogToRepo(`Adiciona musica: ${title}`);
+            setStatus("Atualizando catalog.json no GitHub...");
+            await syncCatalogToRepo(`Adiciona musica: ${title}`);
 
+            renderTracks();
             document.getElementById("musicTitle").value = "";
             document.getElementById("musicArtist").value = "";
             fileInput.value = "";
 
-            setStatus(
-                synced
-                    ? `✅ "${title}" publicada! Qualquer pessoa ou celular já pode ouvir.`
-                    : `⚠️ "${title}" salva só neste Chrome (adicione CHAVE_EMBUTIDA para publicar para todos).`,
-                "success"
-            );
+            setStatus(`✅ "${title}" enviada para o GitHub! Outros navegadores e celulares já podem ouvir.`, "success");
         } catch (err) {
-            setStatus("Erro ao enviar música: " + err.message, "error");
+            setStatus(`❌ Falha ao enviar música para o GitHub:\n${err.message}`, "error");
         } finally {
             btn.disabled = false;
         }
@@ -462,15 +493,19 @@
         if (!item) return;
         if (!confirm(`Remover "${item.title}"?`)) return;
 
+        const previousList = list.slice();
+        list.splice(index, 1);
+        renderTracks();
+
         try {
-            await deleteAudioBlob(item.id);
-            list.splice(index, 1);
-            renderTracks();
-            setStatus("Reescrevendo JSON...");
+            setStatus("Atualizando catalog.json no GitHub...");
             await syncCatalogToRepo(`Remove musica: ${item.title}`);
-            setStatus("✅ Música removida e JSON atualizado!", "success");
+            await deleteAudioBlob(item.id);
+            setStatus("✅ Música removida do GitHub!", "success");
         } catch (err) {
-            setStatus("Erro ao remover: " + err.message, "error");
+            catalog[currentFolder] = previousList;
+            renderTracks();
+            setStatus(`❌ Erro ao remover no GitHub:\n${err.message}`, "error");
         }
     }
 
