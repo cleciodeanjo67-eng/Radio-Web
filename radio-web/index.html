@@ -37,7 +37,8 @@
         @keyframes spin { 100% { transform: rotate(360deg); } }
 
         .track-title { font-size: 18px; font-weight: bold; color: #f8fafc; margin-bottom: 4px; }
-        .track-artist { font-size: 13px; color: #94a3b8; margin-bottom: 14px; }
+        .track-artist { font-size: 13px; color: #94a3b8; margin-bottom: 8px; }
+        .player-msg { font-size: 12px; color: #f87171; min-height: 16px; margin-bottom: 10px; }
 
         .progress-wrap {
             width: 100%; height: 7px; background: #0f172a; border-radius: 4px;
@@ -96,6 +97,7 @@
         <div class="disc" id="disc">🎧</div>
         <div class="track-title" id="trackTitle">Carregando catálogo...</div>
         <div class="track-artist" id="trackArtist">Aguarde um instante</div>
+        <div class="player-msg" id="playerMsg"></div>
 
         <div class="progress-wrap" id="progressWrap">
             <div class="progress-fill" id="progressFill"></div>
@@ -127,15 +129,63 @@
     const GITHUB_BRANCH = "main";
     const CATALOG_PATH = "radio-web/catalog.json";
     const LOCAL_STORAGE_KEY = "radio_web_catalog_local_v1";
+    const DB_NAME = "RadioWebAudioDB";
+    const DB_STORE = "audios";
 
     const audio = document.getElementById("audio");
     const playBtn = document.getElementById("playBtn");
     const disc = document.getElementById("disc");
+    const playerMsg = document.getElementById("playerMsg");
 
     let catalog = {};
     let currentFolder = "";
     let tracks = [];
     let currentIdx = 0;
+    let activeObjectUrl = null;
+
+    function openAudioDB() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains(DB_STORE)) {
+                    db.createObjectStore(DB_STORE);
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error || new Error("Erro ao abrir armazenamento de áudio."));
+        });
+    }
+
+    async function getAudioObjectUrl(track) {
+        if (track && track.id) {
+            try {
+                const db = await openAudioDB();
+                const blob = await new Promise((resolve) => {
+                    const tx = db.transaction(DB_STORE, "readonly");
+                    const req = tx.objectStore(DB_STORE).get(track.id);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                });
+                if (blob) {
+                    if (activeObjectUrl) {
+                        URL.revokeObjectURL(activeObjectUrl);
+                        activeObjectUrl = null;
+                    }
+                    activeObjectUrl = URL.createObjectURL(blob);
+                    return activeObjectUrl;
+                }
+            } catch (e) {}
+        }
+
+        if (track && track.url && track.url.trim() !== "") return track.url.trim();
+        if (track && track.remoteUrl && track.remoteUrl.trim() !== "") return track.remoteUrl.trim();
+        if (track && track.filePath && track.filePath.trim() !== "") {
+            const cleanRel = track.filePath.replace(/^radio-web\//, "");
+            return `./${cleanRel}`;
+        }
+        return "";
+    }
 
     function applyCatalogData(data) {
         if (!data || typeof data !== "object" || Object.keys(data).length === 0) return false;
@@ -149,6 +199,14 @@
     }
 
     async function loadCatalog() {
+        const localRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (localRaw) {
+            try {
+                const localParsed = JSON.parse(localRaw);
+                if (applyCatalogData(localParsed)) return;
+            } catch (e) {}
+        }
+
         const urls = [
             `./catalog.json?t=${Date.now()}`,
             `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${CATALOG_PATH}?t=${Date.now()}`
@@ -161,14 +219,6 @@
                     const data = await res.json();
                     if (applyCatalogData(data)) return;
                 }
-            } catch (e) {}
-        }
-
-        const localRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (localRaw) {
-            try {
-                const localParsed = JSON.parse(localRaw);
-                if (applyCatalogData(localParsed)) return;
             } catch (e) {}
         }
 
@@ -211,6 +261,7 @@
             audio.removeAttribute("src");
             audio.load();
             setPlayUI(false);
+            playerMsg.textContent = "";
             document.getElementById("trackTitle").textContent = "Pasta sem músicas";
             document.getElementById("trackArtist").textContent = folderName;
             return;
@@ -250,60 +301,69 @@
             .replace(/"/g, "&quot;");
     }
 
-    function getTrackSrc(track) {
-        if (track.url && track.url.trim() !== "") return track.url.trim();
-        if (track.remoteUrl && track.remoteUrl.trim() !== "") return track.remoteUrl.trim();
-        if (track.filePath && track.filePath.trim() !== "") {
-            const cleanRel = track.filePath.replace(/^radio-web\//, "");
-            return `./${cleanRel}`;
-        }
-        return "";
-    }
-
-    function loadTrack(index, autoPlay) {
+    async function loadTrack(index, autoPlay) {
         if (!tracks.length) return;
         currentIdx = index;
         const track = tracks[currentIdx];
-        const src = getTrackSrc(track);
 
         document.getElementById("trackTitle").textContent = track.title;
         document.getElementById("trackArtist").textContent = track.artist;
         document.getElementById("progressFill").style.width = "0%";
         document.getElementById("curTime").textContent = "0:00";
         document.getElementById("totTime").textContent = "0:00";
+        playerMsg.textContent = "";
 
         audio.pause();
+        const src = await getAudioObjectUrl(track);
+
         if (src) {
             audio.src = src;
             audio.load();
         } else {
             audio.removeAttribute("src");
             audio.load();
+            playerMsg.textContent = "Áudio não encontrado neste navegador. Envie o arquivo no painel.";
         }
 
         renderPlaylist();
         setupMediaSession(track);
 
         if (autoPlay && src) {
-            audio.play().then(() => setPlayUI(true)).catch(() => setPlayUI(false));
+            try {
+                await audio.play();
+                setPlayUI(true);
+            } catch (err) {
+                setPlayUI(false);
+                playerMsg.textContent = "Toque no botão Play para iniciar a reprodução.";
+            }
         } else {
             setPlayUI(false);
         }
     }
 
-    function togglePlay() {
+    async function togglePlay() {
         if (!tracks.length) return;
         const track = tracks[currentIdx];
-        const src = getTrackSrc(track);
-        if (!src) return;
+        playerMsg.textContent = "";
 
-        if (!audio.src || audio.src !== src) {
+        if (!audio.src) {
+            const src = await getAudioObjectUrl(track);
+            if (!src) {
+                playerMsg.textContent = "Áudio não encontrado neste navegador. Envie o arquivo no painel.";
+                return;
+            }
             audio.src = src;
             audio.load();
         }
 
         if (audio.paused) {
-            audio.play().then(() => setPlayUI(true)).catch(() => setPlayUI(false));
+            try {
+                await audio.play();
+                setPlayUI(true);
+            } catch (err) {
+                setPlayUI(false);
+                playerMsg.textContent = "Não foi possível reproduzir este arquivo de áudio.";
+            }
         } else {
             audio.pause();
             setPlayUI(false);
@@ -331,6 +391,12 @@
     audio.addEventListener("ended", () => nextTrack());
     audio.addEventListener("play", () => setPlayUI(true));
     audio.addEventListener("pause", () => setPlayUI(false));
+    audio.addEventListener("error", () => {
+        if (audio.src) {
+            setPlayUI(false);
+            playerMsg.textContent = "Erro ao carregar o arquivo de áudio.";
+        }
+    });
 
     audio.addEventListener("timeupdate", () => {
         if (!audio.duration || isNaN(audio.duration)) return;
