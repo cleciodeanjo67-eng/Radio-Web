@@ -96,7 +96,7 @@
     const GITHUB_BRANCH = "main";
     const CATALOG_PATH = "radio-web/catalog.json";
     const MUSIC_BASE_DIR = "radio-web/musicas";
-    const CHAVE_EMBUTIDA = "";
+    const CHAVE_EMBUTIDA = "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";
 
     const LOCAL_STORAGE_KEY = "radio_web_catalog_local_v1";
     const DB_NAME = "RadioWebAudioDB";
@@ -253,7 +253,6 @@
     }
 
     async function fetchCatalog() {
-        loadLocalBackup();
         if (hasValidToken()) {
             try {
                 const data = await repoContentsRequest(CATALOG_PATH, "GET");
@@ -267,7 +266,11 @@
                     }
                     saveLocalBackup();
                 }
-            } catch (err) {}
+            } catch (err) {
+                loadLocalBackup();
+            }
+        } else {
+            loadLocalBackup();
         }
         renderFolders();
         renderTracks();
@@ -345,7 +348,12 @@
         try {
             setStatus("Reescrevendo JSON com a nova pasta...");
             const synced = await syncCatalogToRepo(`Cria pasta ${name}`);
-            setStatus(synced ? `✅ Pasta "${name}" gravada no JSON!` : `✅ Pasta "${name}" criada!`, "success");
+            setStatus(
+                synced
+                    ? `✅ Pasta "${name}" publicada para todos os dispositivos!`
+                    : `⚠️ Pasta "${name}" salva só neste navegador (sem chave do GitHub).`,
+                "success"
+            );
         } catch (err) {
             setStatus("Erro ao salvar pasta: " + err.message, "error");
         }
@@ -371,7 +379,7 @@
         try {
             setStatus("Atualizando JSON...");
             const synced = await syncCatalogToRepo(`Remove pasta ${deletedName}`);
-            setStatus(synced ? `✅ Pasta "${deletedName}" removida do JSON!` : `✅ Pasta "${deletedName}" removida!`, "success");
+            setStatus(synced ? `✅ Pasta "${deletedName}" removida para todos!` : `✅ Pasta "${deletedName}" removida!`, "success");
         } catch (err) {
             setStatus("Erro ao remover pasta: " + err.message, "error");
         }
@@ -437,8 +445,8 @@
 
             setStatus(
                 synced
-                    ? `✅ "${title}" enviada e JSON reescrito com sucesso!`
-                    : `✅ "${title}" salva (${catalog[currentFolder].length} faixas) pronta para tocar no player!`,
+                    ? `✅ "${title}" publicada! Qualquer pessoa ou celular já pode ouvir.`
+                    : `⚠️ "${title}" salva só neste Chrome (adicione CHAVE_EMBUTIDA para publicar para todos).`,
                 "success"
             );
         } catch (err) {
