@@ -54,13 +54,14 @@
     <h1>🎛️ Painel de Músicas</h1>
 
     <div class="card">
-        <h2>📁 Pasta / Cantor</h2>
+        <h2>📁 Pasta / Banda / Cantor</h2>
         <div class="form-group">
-            <label>Escolha ou crie a pasta / cantor</label>
+            <label>Escolha uma pasta existente ou digite o nome de uma nova para criar</label>
             <div class="row-btn">
                 <select id="folderSelect" onchange="onSelectFolder()" style="flex:1; min-width:200px;"></select>
-                <input type="text" id="newFolderInput" placeholder="Nova pasta / cantor (ex: Cantor 02)" style="flex:1; min-width:200px;">
+                <input type="text" id="newFolderInput" placeholder="Nome da banda ou cantor" style="flex:1; min-width:200px;">
                 <button class="btn-save" onclick="createFolderAndSync()">Criar Pasta</button>
+                <button class="btn-delete" onclick="deleteCurrentFolder()" title="Apagar esta pasta inteira">Excluir Pasta</button>
             </div>
         </div>
     </div>
@@ -68,39 +69,39 @@
     <div class="card">
         <h2>⬆️ Upload de Música</h2>
         <div class="form-group">
-            <label>Nome da Música</label>
-            <input type="text" id="musicTitle" placeholder="Ex: 01 - Trip do Boyzinho">
+            <label>Nome Completo da Música</label>
+            <input type="text" id="musicTitle" placeholder="Digite o nome completo da faixa">
         </div>
         <div class="form-group">
-            <label>Autor / Artista / Cantor</label>
-            <input type="text" id="musicArtist" placeholder="Ex: Boyzinho">
+            <label>Autor / Banda / Cantor</label>
+            <input type="text" id="musicArtist" placeholder="Digite o nome do artista ou banda">
         </div>
         <div class="form-group">
             <label>Selecionar Arquivo de Música (do Celular ou PC)</label>
-            <input type="file" id="musicFile" accept="audio/*">
+            <input type="file" id="musicFile" accept="audio/*,.mp3,.wav,.ogg,.m4a">
         </div>
         <button class="btn-full" id="btnAdd" onclick="uploadAndSaveMusic()">🚀 Enviar e Salvar Música</button>
         <div class="status" id="syncStatus"></div>
     </div>
 
     <div class="card">
-        <h2>🎵 Músicas na Lista (<span id="trackCount">0</span>)</h2>
-        <div id="tracksList">Carregando músicas...</div>
+        <h2>🎵 Músicas na Pasta Atual (<span id="trackCount">0</span>)</h2>
+        <div id="tracksList">Nenhuma pasta criada ainda. Crie uma pasta acima para começar.</div>
     </div>
 </div>
 
 <script>
-    const GITHUB_OWNER = "SEU_USUARIO";
-    const GITHUB_REPO = "SEU_REPO";
+    const GITHUB_OWNER = "cleciodeanjo67-eng";
+    const GITHUB_REPO = "Radio-Web";
     const GITHUB_BRANCH = "main";
     const CATALOG_PATH = "radio-web/catalog.json";
     const MUSIC_BASE_DIR = "radio-web/musicas";
-    const CHAVE_EMBUTIDA = "";
+    const CHAVE_EMBUTIDA = ""; // Cole sua chave aqui para reescrever direto no GitHub
 
     const LOCAL_STORAGE_KEY = "radio_web_catalog_local_v1";
 
-    let catalog = { "Cantor 01": [] };
-    let currentFolder = "Cantor 01";
+    let catalog = {};
+    let currentFolder = "";
     let catalogSha = null;
 
     window.addEventListener("DOMContentLoaded", async () => {
@@ -126,10 +127,13 @@
             .replace(/^-+|-+$/g, "") || "pasta";
     }
 
-    function fileToDataUrl(file) {
+    function fileToBase64(file) {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onload = () => {
+                const res = String(reader.result || "");
+                resolve(res.split(",")[1] || "");
+            };
             reader.onerror = () => reject(new Error("Erro ao ler o arquivo de música."));
             reader.readAsDataURL(file);
         });
@@ -175,24 +179,25 @@
         return data;
     }
 
+    function buildCleanCatalog() {
+        const clean = {};
+        Object.keys(catalog).forEach((folder) => {
+            clean[folder] = (catalog[folder] || []).map((t) => ({
+                id: String(t.id || ""),
+                title: String(t.title || ""),
+                artist: String(t.artist || folder),
+                folder: String(t.folder || folder),
+                filePath: String(t.filePath || ""),
+                url: String(t.remoteUrl || (t.url && t.url.startsWith("http") ? t.url : ""))
+            }));
+        });
+        return clean;
+    }
+
     function saveLocalBackup() {
         try {
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(catalog));
-        } catch (e) {
-            // Se o arquivo de áudio for muito grande para o localStorage, salva sem o áudio embutido
-            const compact = {};
-            Object.keys(catalog).forEach((k) => {
-                compact[k] = (catalog[k] || []).map((t) => ({
-                    id: t.id,
-                    title: t.title,
-                    artist: t.artist,
-                    folder: t.folder,
-                    filePath: t.filePath,
-                    url: t.remoteUrl || t.url || ""
-                }));
-            });
-            try { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(compact)); } catch (e2) {}
-        }
+            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(buildCleanCatalog()));
+        } catch (e) {}
     }
 
     function loadLocalBackup() {
@@ -200,9 +205,12 @@
         if (!raw) return false;
         try {
             const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+            if (parsed && typeof parsed === "object") {
                 catalog = parsed;
-                if (!catalog[currentFolder]) currentFolder = Object.keys(catalog)[0];
+                const keys = Object.keys(catalog);
+                if (keys.length > 0 && (!currentFolder || !catalog[currentFolder])) {
+                    currentFolder = keys[0];
+                }
                 return true;
             }
         } catch (e) {}
@@ -210,27 +218,30 @@
     }
 
     async function fetchCatalog() {
-        const loadedLocal = loadLocalBackup();
+        loadLocalBackup();
         if (hasValidToken()) {
             try {
                 const data = await repoContentsRequest(CATALOG_PATH, "GET");
                 catalogSha = data.sha || null;
                 const parsed = JSON.parse(base64ToUtf8(data.content || "{}"));
-                if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+                if (parsed && typeof parsed === "object") {
                     catalog = parsed;
-                    if (!catalog[currentFolder]) currentFolder = Object.keys(catalog)[0];
+                    const keys = Object.keys(catalog);
+                    if (keys.length > 0 && (!currentFolder || !catalog[currentFolder])) {
+                        currentFolder = keys[0];
+                    }
                     saveLocalBackup();
                 }
-            } catch (err) {
-                if (!loadedLocal) loadLocalBackup();
-            }
+            } catch (err) {}
         }
         renderFolders();
         renderTracks();
     }
 
     async function syncCatalogToRepo(commitMessage) {
+        const cleanCatalog = buildCleanCatalog();
         saveLocalBackup();
+
         if (!hasValidToken()) {
             return false;
         }
@@ -240,21 +251,9 @@
             if (latest && latest.sha) catalogSha = latest.sha;
         } catch (e) {}
 
-        const compact = {};
-        Object.keys(catalog).forEach((k) => {
-            compact[k] = (catalog[k] || []).map((t) => ({
-                id: t.id,
-                title: t.title,
-                artist: t.artist,
-                folder: t.folder,
-                filePath: t.filePath,
-                url: t.remoteUrl || (t.url && t.url.startsWith("http") ? t.url : "")
-            }));
-        });
-
         const payload = {
-            message: commitMessage || "Atualiza catalog.json",
-            content: utf8ToBase64(JSON.stringify(compact, null, 2)),
+            message: commitMessage || "Reescreve catalog.json",
+            content: utf8ToBase64(JSON.stringify(cleanCatalog, null, 2)),
             branch: GITHUB_BRANCH
         };
         if (catalogSha) payload.sha = catalogSha;
@@ -269,7 +268,18 @@
     function renderFolders() {
         const sel = document.getElementById("folderSelect");
         sel.innerHTML = "";
-        Object.keys(catalog).forEach((name) => {
+        const keys = Object.keys(catalog);
+
+        if (keys.length === 0) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "-- Crie uma pasta ao lado --";
+            sel.appendChild(opt);
+            currentFolder = "";
+            return;
+        }
+
+        keys.forEach((name) => {
             const opt = document.createElement("option");
             opt.value = name;
             opt.textContent = name;
@@ -286,7 +296,10 @@
     async function createFolderAndSync() {
         const input = document.getElementById("newFolderInput");
         const name = input.value.trim();
-        if (!name) return;
+        if (!name) {
+            setStatus("Digite o nome da pasta/banda antes de criar.", "error");
+            return;
+        }
 
         if (!catalog[name]) catalog[name] = [];
         currentFolder = name;
@@ -295,26 +308,48 @@
         renderTracks();
 
         try {
-            setStatus("Salvando pasta...");
-            const synced = await syncCatalogToRepo(`Adiciona pasta ${name}`);
-            if (synced) {
-                setStatus(`✅ Pasta "${name}" salva!`, "success");
-            } else {
-                setStatus(`✅ Pasta "${name}" criada na lista!`, "success");
-            }
+            setStatus("Reescrevendo JSON com a nova pasta...");
+            const synced = await syncCatalogToRepo(`Cria pasta ${name}`);
+            setStatus(synced ? `✅ Pasta "${name}" gravada no JSON!` : `✅ Pasta "${name}" criada!`, "success");
         } catch (err) {
             setStatus("Erro ao salvar pasta: " + err.message, "error");
         }
     }
 
+    async function deleteCurrentFolder() {
+        if (!currentFolder || !catalog[currentFolder]) return;
+        if (!confirm(`Tem certeza que deseja excluir a pasta "${currentFolder}" e todas as músicas dela?`)) return;
+
+        const deletedName = currentFolder;
+        delete catalog[currentFolder];
+        const remainingKeys = Object.keys(catalog);
+        currentFolder = remainingKeys.length > 0 ? remainingKeys[0] : "";
+
+        renderFolders();
+        renderTracks();
+
+        try {
+            setStatus("Atualizando JSON...");
+            const synced = await syncCatalogToRepo(`Remove pasta ${deletedName}`);
+            setStatus(synced ? `✅ Pasta "${deletedName}" removida do JSON!` : `✅ Pasta "${deletedName}" removida!`, "success");
+        } catch (err) {
+            setStatus("Erro ao remover pasta: " + err.message, "error");
+        }
+    }
+
     async function uploadAndSaveMusic() {
+        if (!currentFolder) {
+            setStatus("Crie ou selecione uma pasta/banda primeiro!", "error");
+            return;
+        }
+
         const title = document.getElementById("musicTitle").value.trim();
         const artist = document.getElementById("musicArtist").value.trim() || currentFolder;
         const fileInput = document.getElementById("musicFile");
         const file = fileInput.files[0];
 
         if (!title || !file) {
-            setStatus("Preencha o nome da música e selecione o arquivo de áudio.", "error");
+            setStatus("Preencha o nome completo da música e selecione o arquivo.", "error");
             return;
         }
 
@@ -322,17 +357,17 @@
         btn.disabled = true;
 
         try {
-            const dataUrl = await fileToDataUrl(file);
-            const base64Audio = dataUrl.split(",")[1] || "";
             const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
             const folderSlug = slugName(currentFolder);
             const repoFilePath = `${MUSIC_BASE_DIR}/${folderSlug}/${Date.now()}_${cleanFileName}`;
             const rawAudioUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${repoFilePath}`;
+            const blobUrl = URL.createObjectURL(file);
 
             if (!catalog[currentFolder]) catalog[currentFolder] = [];
 
             if (hasValidToken()) {
                 setStatus("Enviando arquivo de música...");
+                const base64Audio = await fileToBase64(file);
                 await repoContentsRequest(repoFilePath, "PUT", {
                     message: `Upload musica: ${title}`,
                     content: base64Audio,
@@ -347,22 +382,23 @@
                 folder: currentFolder,
                 filePath: repoFilePath,
                 remoteUrl: rawAudioUrl,
-                url: hasValidToken() ? rawAudioUrl : dataUrl
+                url: hasValidToken() ? rawAudioUrl : blobUrl
             });
 
             renderTracks();
-            setStatus("Salvando no catálogo...");
+            setStatus("Reescrevendo catalog.json...");
             const synced = await syncCatalogToRepo(`Adiciona musica: ${title}`);
 
             document.getElementById("musicTitle").value = "";
             document.getElementById("musicArtist").value = "";
             fileInput.value = "";
 
-            if (synced) {
-                setStatus(`✅ "${title}" enviada e salva com sucesso!`, "success");
-            } else {
-                setStatus(`✅ "${title}" adicionada na lista e pronta no catálogo!`, "success");
-            }
+            setStatus(
+                synced
+                    ? `✅ "${title}" enviada e JSON reescrito com sucesso!`
+                    : `✅ "${title}" salva na pasta "${currentFolder}" (${catalog[currentFolder].length} faixas)!`,
+                "success"
+            );
         } catch (err) {
             setStatus("Erro ao enviar música: " + err.message, "error");
         } finally {
@@ -379,9 +415,9 @@
         try {
             list.splice(index, 1);
             renderTracks();
-            setStatus("Atualizando lista...");
+            setStatus("Reescrevendo JSON...");
             await syncCatalogToRepo(`Remove musica: ${item.title}`);
-            setStatus("✅ Música removida!", "success");
+            setStatus("✅ Música removida e JSON atualizado!", "success");
         } catch (err) {
             setStatus("Erro ao remover: " + err.message, "error");
         }
@@ -396,9 +432,15 @@
     }
 
     function renderTracks() {
+        const container = document.getElementById("tracksList");
+        if (!currentFolder || !catalog[currentFolder]) {
+            document.getElementById("trackCount").textContent = "0";
+            container.innerHTML = '<p style="color:#94a3b8;">Nenhuma pasta selecionada. Crie uma pasta acima.</p>';
+            return;
+        }
+
         const list = catalog[currentFolder] || [];
         document.getElementById("trackCount").textContent = list.length;
-        const container = document.getElementById("tracksList");
         container.innerHTML = "";
 
         if (!list.length) {
