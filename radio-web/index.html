@@ -88,13 +88,13 @@
 
 <div class="app">
     <div class="folder-box">
-        <label>Escolha a pasta / cantor</label>
+        <label>Escolha a pasta / banda / cantor</label>
         <select id="folderPicker" onchange="changeFolder()"></select>
     </div>
 
     <div class="now-playing">
         <div class="disc" id="disc">🎧</div>
-        <div class="track-title" id="trackTitle">Carregando músicas...</div>
+        <div class="track-title" id="trackTitle">Carregando catálogo...</div>
         <div class="track-artist" id="trackArtist">Aguarde um instante</div>
 
         <div class="progress-wrap" id="progressWrap">
@@ -122,8 +122,8 @@
 <audio id="audio" preload="auto"></audio>
 
 <script>
-    const GITHUB_OWNER = "SEU_USUARIO";
-    const GITHUB_REPO = "SEU_REPO";
+    const GITHUB_OWNER = "cleciodeanjo67-eng";
+    const GITHUB_REPO = "Radio-Web";
     const GITHUB_BRANCH = "main";
     const CATALOG_PATH = "radio-web/catalog.json";
     const LOCAL_STORAGE_KEY = "radio_web_catalog_local_v1";
@@ -149,14 +149,6 @@
     }
 
     async function loadCatalog() {
-        const localRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (localRaw) {
-            try {
-                const localParsed = JSON.parse(localRaw);
-                if (applyCatalogData(localParsed)) return;
-            } catch (e) {}
-        }
-
         const urls = [
             `./catalog.json?t=${Date.now()}`,
             `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${CATALOG_PATH}?t=${Date.now()}`
@@ -172,8 +164,16 @@
             } catch (e) {}
         }
 
-        document.getElementById("trackTitle").textContent = "Nenhuma música na lista";
-        document.getElementById("trackArtist").textContent = "Adicione músicas no painel";
+        const localRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (localRaw) {
+            try {
+                const localParsed = JSON.parse(localRaw);
+                if (applyCatalogData(localParsed)) return;
+            } catch (e) {}
+        }
+
+        document.getElementById("trackTitle").textContent = "Nenhuma pasta ou música no catálogo";
+        document.getElementById("trackArtist").textContent = "Adicione pelo painel administrativo";
     }
 
     window.addEventListener("storage", (e) => {
@@ -208,7 +208,8 @@
 
         if (!tracks.length) {
             audio.pause();
-            audio.src = "";
+            audio.removeAttribute("src");
+            audio.load();
             setPlayUI(false);
             document.getElementById("trackTitle").textContent = "Pasta sem músicas";
             document.getElementById("trackArtist").textContent = folderName;
@@ -249,30 +250,60 @@
             .replace(/"/g, "&quot;");
     }
 
+    function getTrackSrc(track) {
+        if (track.url && track.url.trim() !== "") return track.url.trim();
+        if (track.remoteUrl && track.remoteUrl.trim() !== "") return track.remoteUrl.trim();
+        if (track.filePath && track.filePath.trim() !== "") {
+            const cleanRel = track.filePath.replace(/^radio-web\//, "");
+            return `./${cleanRel}`;
+        }
+        return "";
+    }
+
     function loadTrack(index, autoPlay) {
         if (!tracks.length) return;
         currentIdx = index;
         const track = tracks[currentIdx];
+        const src = getTrackSrc(track);
 
         document.getElementById("trackTitle").textContent = track.title;
         document.getElementById("trackArtist").textContent = track.artist;
-        audio.src = track.url || track.remoteUrl || "";
+        document.getElementById("progressFill").style.width = "0%";
+        document.getElementById("curTime").textContent = "0:00";
+        document.getElementById("totTime").textContent = "0:00";
+
+        audio.pause();
+        if (src) {
+            audio.src = src;
+            audio.load();
+        } else {
+            audio.removeAttribute("src");
+            audio.load();
+        }
+
         renderPlaylist();
         setupMediaSession(track);
 
-        if (autoPlay && audio.src) {
+        if (autoPlay && src) {
             audio.play().then(() => setPlayUI(true)).catch(() => setPlayUI(false));
         } else {
-            setPlayUI(!audio.paused);
+            setPlayUI(false);
         }
     }
 
     function togglePlay() {
         if (!tracks.length) return;
-        if (!audio.src) loadTrack(currentIdx, false);
-        if (!audio.src) return;
+        const track = tracks[currentIdx];
+        const src = getTrackSrc(track);
+        if (!src) return;
+
+        if (!audio.src || audio.src !== src) {
+            audio.src = src;
+            audio.load();
+        }
+
         if (audio.paused) {
-            audio.play().then(() => setPlayUI(true));
+            audio.play().then(() => setPlayUI(true)).catch(() => setPlayUI(false));
         } else {
             audio.pause();
             setPlayUI(false);
@@ -302,7 +333,7 @@
     audio.addEventListener("pause", () => setPlayUI(false));
 
     audio.addEventListener("timeupdate", () => {
-        if (!audio.duration) return;
+        if (!audio.duration || isNaN(audio.duration)) return;
         const pct = (audio.currentTime / audio.duration) * 100;
         document.getElementById("progressFill").style.width = pct + "%";
         document.getElementById("curTime").textContent = fmtTime(audio.currentTime);
@@ -310,7 +341,7 @@
     });
 
     document.getElementById("progressWrap").addEventListener("click", (e) => {
-        if (!audio.duration) return;
+        if (!audio.duration || isNaN(audio.duration)) return;
         const w = e.currentTarget.clientWidth;
         audio.currentTime = (e.offsetX / w) * audio.duration;
     });
