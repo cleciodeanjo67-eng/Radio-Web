@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Músicas</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #0f172a; color: #f8fafc; padding: 20px; }
+        .container { max-width: 760px; margin: 0 auto; }
+        h1 { text-align: center; color: #38bdf8; margin-bottom: 20px; font-size: 24px; }
+        .card {
+            background: #1e293b; padding: 20px; border-radius: 14px;
+            margin-bottom: 20px; box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+        h2 { font-size: 18px; margin-bottom: 14px; color: #f1f5f9; }
+        .form-group { margin-bottom: 14px; }
+        label { display: block; margin-bottom: 6px; font-size: 13px; color: #94a3b8; }
+        input[type="text"], input[type="file"], select {
+            width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #334155;
+            background: #0f172a; color: #fff; font-size: 15px;
+        }
+        .row-btn { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        button {
+            padding: 12px 16px; border: none; border-radius: 8px;
+            background: #0284c7; color: #fff; font-size: 15px; font-weight: bold;
+            cursor: pointer; transition: 0.2s;
+        }
+        button:hover { background: #0369a1; }
+        button:disabled { background: #475569; cursor: not-allowed; }
+        .btn-full { width: 100%; padding: 14px; font-size: 16px; }
+        .btn-save { background: #16a34a; }
+        .btn-save:hover { background: #15803d; }
+        .btn-delete { background: #ef4444; padding: 8px 12px; font-size: 13px; }
+        .btn-delete:hover { background: #dc2626; }
+
+        .status { margin-top: 12px; font-size: 14px; text-align: center; color: #38bdf8; word-break: break-word; min-height: 20px; }
+        .status.error { color: #f87171; font-weight: bold; }
+        .status.success { color: #4ade80; font-weight: bold; }
+
+        .track-item {
+            display: flex; justify-content: space-between; align-items: center; gap: 12px;
+            background: #0f172a; padding: 12px 14px; border-radius: 10px; margin-bottom: 10px;
+            border-left: 4px solid #38bdf8; flex-wrap: wrap;
+        }
+        .track-meta strong { font-size: 15px; color: #f8fafc; display: block; }
+        .track-meta span { font-size: 12px; color: #94a3b8; word-break: break-all; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🎛️ Painel de Músicas</h1>
+
+    <div class="card">
+        <h2>📁 Pasta / Cantor</h2>
+        <div class="form-group">
+            <label>Escolha ou crie a pasta / cantor</label>
+            <div class="row-btn">
+                <select id="folderSelect" onchange="onSelectFolder()" style="flex:1; min-width:200px;"></select>
+                <input type="text" id="newFolderInput" placeholder="Nova pasta / cantor (ex: Cantor 02)" style="flex:1; min-width:200px;">
+                <button class="btn-save" onclick="createFolderAndSync()">Criar Pasta</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>⬆️ Upload de Música</h2>
+        <div class="form-group">
+            <label>Nome da Música</label>
+            <input type="text" id="musicTitle" placeholder="Ex: 01 - Trip do Boyzinho">
+        </div>
+        <div class="form-group">
+            <label>Autor / Artista / Cantor</label>
+            <input type="text" id="musicArtist" placeholder="Ex: Boyzinho">
+        </div>
+        <div class="form-group">
+            <label>Selecionar Arquivo de Música (do Celular ou PC)</label>
+            <input type="file" id="musicFile" accept="audio/*">
+        </div>
+        <button class="btn-full" id="btnAdd" onclick="uploadAndSaveMusic()">🚀 Enviar e Salvar Música</button>
+        <div class="status" id="syncStatus"></div>
+    </div>
+
+    <div class="card">
+        <h2>🎵 Músicas na Lista (<span id="trackCount">0</span>)</h2>
+        <div id="tracksList">Carregando músicas...</div>
+    </div>
+</div>
+
+<script>
+    const GITHUB_OWNER = "SEU_USUARIO";
+    const GITHUB_REPO = "SEU_REPO";
+    const GITHUB_BRANCH = "main";
+    const CATALOG_PATH = "radio-web/catalog.json";
+    const MUSIC_BASE_DIR = "radio-web/musicas";
+    const CHAVE_EMBUTIDA = "";
+
+    const LOCAL_STORAGE_KEY = "radio_web_catalog_local_v1";
+
+    let catalog = { "Cantor 01": [] };
+    let currentFolder = "Cantor 01";
+    let catalogSha = null;
+
+    window.addEventListener("DOMContentLoaded", async () => {
+        await fetchCatalog();
+    });
+
+    function hasValidToken() {
+        return Boolean(CHAVE_EMBUTIDA && CHAVE_EMBUTIDA.trim() !== "" && CHAVE_EMBUTIDA !== "COLE_SUA_CHAVE_AQUI");
+    }
+
+    function setStatus(msg, type = "") {
+        const el = document.getElementById("syncStatus");
+        el.className = "status" + (type ? " " + type : "");
+        el.innerText = msg;
+    }
+
+    function slugName(str) {
+        return String(str || "pasta")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9_-]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "pasta";
+    }
+
+    function fileToDataUrl(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("Erro ao ler o arquivo de música."));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function utf8ToBase64(str) {
+        const bytes = new TextEncoder().encode(str);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+    }
+
+    function base64ToUtf8(b64) {
+        const clean = b64.replace(/\n/g, "");
+        const bin = atob(clean);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new TextDecoder().decode(bytes);
+    }
+
+    async function repoContentsRequest(filePath, method = "GET", bodyObj = null) {
+        const headers = { "Accept": "application/vnd.github+json" };
+        if (hasValidToken()) {
+            headers["Authorization"] = `Bearer ${CHAVE_EMBUTIDA.trim()}`;
+        }
+        if (bodyObj) {
+            headers["Content-Type"] = "application/json";
+        }
+
+        const baseUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${filePath}`;
+        const url = method === "GET" ? `${baseUrl}?ref=${encodeURIComponent(GITHUB_BRANCH)}&t=${Date.now()}` : baseUrl;
+
+        const res = await fetch(url, {
+            method,
+            headers,
+            body: bodyObj ? JSON.stringify(bodyObj) : null
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.message || `Erro HTTP ${res.status}`);
+        }
+        return data;
+    }
+
+    function saveLocalBackup() {
+        try {
+            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(catalog));
+        } catch (e) {
+            // Se o arquivo de áudio for muito grande para o localStorage, salva sem o áudio embutido
+            const compact = {};
+            Object.keys(catalog).forEach((k) => {
+                compact[k] = (catalog[k] || []).map((t) => ({
+                    id: t.id,
+                    title: t.title,
+                    artist: t.artist,
+                    folder: t.folder,
+                    filePath: t.filePath,
+                    url: t.remoteUrl || t.url || ""
+                }));
+            });
+            try { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(compact)); } catch (e2) {}
+        }
+    }
+
+    function loadLocalBackup() {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (!raw) return false;
+        try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+                catalog = parsed;
+                if (!catalog[currentFolder]) currentFolder = Object.keys(catalog)[0];
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    async function fetchCatalog() {
+        const loadedLocal = loadLocalBackup();
+        if (hasValidToken()) {
+            try {
+                const data = await repoContentsRequest(CATALOG_PATH, "GET");
+                catalogSha = data.sha || null;
+                const parsed = JSON.parse(base64ToUtf8(data.content || "{}"));
+                if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+                    catalog = parsed;
+                    if (!catalog[currentFolder]) currentFolder = Object.keys(catalog)[0];
+                    saveLocalBackup();
+                }
+            } catch (err) {
+                if (!loadedLocal) loadLocalBackup();
+            }
+        }
+        renderFolders();
+        renderTracks();
+    }
+
+    async function syncCatalogToRepo(commitMessage) {
+        saveLocalBackup();
+        if (!hasValidToken()) {
+            return false;
+        }
+
+        try {
+            const latest = await repoContentsRequest(CATALOG_PATH, "GET");
+            if (latest && latest.sha) catalogSha = latest.sha;
+        } catch (e) {}
+
+        const compact = {};
+        Object.keys(catalog).forEach((k) => {
+            compact[k] = (catalog[k] || []).map((t) => ({
+                id: t.id,
+                title: t.title,
+                artist: t.artist,
+                folder: t.folder,
+                filePath: t.filePath,
+                url: t.remoteUrl || (t.url && t.url.startsWith("http") ? t.url : "")
+            }));
+        });
+
+        const payload = {
+            message: commitMessage || "Atualiza catalog.json",
+            content: utf8ToBase64(JSON.stringify(compact, null, 2)),
+            branch: GITHUB_BRANCH
+        };
+        if (catalogSha) payload.sha = catalogSha;
+
+        const resData = await repoContentsRequest(CATALOG_PATH, "PUT", payload);
+        if (resData && resData.content && resData.content.sha) {
+            catalogSha = resData.content.sha;
+        }
+        return true;
+    }
+
+    function renderFolders() {
+        const sel = document.getElementById("folderSelect");
+        sel.innerHTML = "";
+        Object.keys(catalog).forEach((name) => {
+            const opt = document.createElement("option");
+            opt.value = name;
+            opt.textContent = name;
+            if (name === currentFolder) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    }
+
+    function onSelectFolder() {
+        currentFolder = document.getElementById("folderSelect").value;
+        renderTracks();
+    }
+
+    async function createFolderAndSync() {
+        const input = document.getElementById("newFolderInput");
+        const name = input.value.trim();
+        if (!name) return;
+
+        if (!catalog[name]) catalog[name] = [];
+        currentFolder = name;
+        input.value = "";
+        renderFolders();
+        renderTracks();
+
+        try {
+            setStatus("Salvando pasta...");
+            const synced = await syncCatalogToRepo(`Adiciona pasta ${name}`);
+            if (synced) {
+                setStatus(`✅ Pasta "${name}" salva!`, "success");
+            } else {
+                setStatus(`✅ Pasta "${name}" criada na lista!`, "success");
+            }
+        } catch (err) {
+            setStatus("Erro ao salvar pasta: " + err.message, "error");
+        }
+    }
+
+    async function uploadAndSaveMusic() {
+        const title = document.getElementById("musicTitle").value.trim();
+        const artist = document.getElementById("musicArtist").value.trim() || currentFolder;
+        const fileInput = document.getElementById("musicFile");
+        const file = fileInput.files[0];
+
+        if (!title || !file) {
+            setStatus("Preencha o nome da música e selecione o arquivo de áudio.", "error");
+            return;
+        }
+
+        const btn = document.getElementById("btnAdd");
+        btn.disabled = true;
+
+        try {
+            const dataUrl = await fileToDataUrl(file);
+            const base64Audio = dataUrl.split(",")[1] || "";
+            const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+            const folderSlug = slugName(currentFolder);
+            const repoFilePath = `${MUSIC_BASE_DIR}/${folderSlug}/${Date.now()}_${cleanFileName}`;
+            const rawAudioUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${repoFilePath}`;
+
+            if (!catalog[currentFolder]) catalog[currentFolder] = [];
+
+            if (hasValidToken()) {
+                setStatus("Enviando arquivo de música...");
+                await repoContentsRequest(repoFilePath, "PUT", {
+                    message: `Upload musica: ${title}`,
+                    content: base64Audio,
+                    branch: GITHUB_BRANCH
+                });
+            }
+
+            catalog[currentFolder].push({
+                id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
+                title: title,
+                artist: artist,
+                folder: currentFolder,
+                filePath: repoFilePath,
+                remoteUrl: rawAudioUrl,
+                url: hasValidToken() ? rawAudioUrl : dataUrl
+            });
+
+            renderTracks();
+            setStatus("Salvando no catálogo...");
+            const synced = await syncCatalogToRepo(`Adiciona musica: ${title}`);
+
+            document.getElementById("musicTitle").value = "";
+            document.getElementById("musicArtist").value = "";
+            fileInput.value = "";
+
+            if (synced) {
+                setStatus(`✅ "${title}" enviada e salva com sucesso!`, "success");
+            } else {
+                setStatus(`✅ "${title}" adicionada na lista e pronta no catálogo!`, "success");
+            }
+        } catch (err) {
+            setStatus("Erro ao enviar música: " + err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function removeTrack(index) {
+        const list = catalog[currentFolder] || [];
+        const item = list[index];
+        if (!item) return;
+        if (!confirm(`Remover "${item.title}"?`)) return;
+
+        try {
+            list.splice(index, 1);
+            renderTracks();
+            setStatus("Atualizando lista...");
+            await syncCatalogToRepo(`Remove musica: ${item.title}`);
+            setStatus("✅ Música removida!", "success");
+        } catch (err) {
+            setStatus("Erro ao remover: " + err.message, "error");
+        }
+    }
+
+    function escapeHtml(text) {
+        return String(text || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function renderTracks() {
+        const list = catalog[currentFolder] || [];
+        document.getElementById("trackCount").textContent = list.length;
+        const container = document.getElementById("tracksList");
+        container.innerHTML = "";
+
+        if (!list.length) {
+            container.innerHTML = '<p style="color:#94a3b8;">Nenhuma música nesta pasta ainda.</p>';
+            return;
+        }
+
+        list.forEach((track, idx) => {
+            const div = document.createElement("div");
+            div.className = "track-item";
+            div.innerHTML = `
+                <div class="track-meta">
+                    <strong>${idx + 1}. ${escapeHtml(track.title)}</strong>
+                    <span>${escapeHtml(track.artist)}</span>
+                </div>
+                <button class="btn-delete" onclick="removeTrack(${idx})">Excluir</button>
+            `;
+            container.appendChild(div);
+        });
+    }
+</script>
+
+</body>
+</html>
