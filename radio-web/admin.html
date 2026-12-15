@@ -96,13 +96,48 @@
     const GITHUB_BRANCH = "main";
     const CATALOG_PATH = "radio-web/catalog.json";
     const MUSIC_BASE_DIR = "radio-web/musicas";
-    const CHAVE_EMBUTIDA = ""; // Cole sua chave aqui para reescrever direto no GitHub
+    const CHAVE_EMBUTIDA = "";
 
     const LOCAL_STORAGE_KEY = "radio_web_catalog_local_v1";
+    const DB_NAME = "RadioWebAudioDB";
+    const DB_STORE = "audios";
 
     let catalog = {};
     let currentFolder = "";
     let catalogSha = null;
+
+    function openAudioDB() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains(DB_STORE)) {
+                    db.createObjectStore(DB_STORE);
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error || new Error("Erro ao abrir armazenamento de áudio."));
+        });
+    }
+
+    async function saveAudioBlob(trackId, blob) {
+        const db = await openAudioDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, "readwrite");
+            tx.objectStore(DB_STORE).put(blob, trackId);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error || new Error("Erro ao salvar áudio no navegador."));
+        });
+    }
+
+    async function deleteAudioBlob(trackId) {
+        if (!trackId) return;
+        try {
+            const db = await openAudioDB();
+            const tx = db.transaction(DB_STORE, "readwrite");
+            tx.objectStore(DB_STORE).delete(trackId);
+        } catch (e) {}
+    }
 
     window.addEventListener("DOMContentLoaded", async () => {
         await fetchCatalog();
@@ -320,6 +355,11 @@
         if (!currentFolder || !catalog[currentFolder]) return;
         if (!confirm(`Tem certeza que deseja excluir a pasta "${currentFolder}" e todas as músicas dela?`)) return;
 
+        const deletedList = catalog[currentFolder] || [];
+        for (const t of deletedList) {
+            await deleteAudioBlob(t.id);
+        }
+
         const deletedName = currentFolder;
         delete catalog[currentFolder];
         const remainingKeys = Object.keys(catalog);
@@ -357,11 +397,13 @@
         btn.disabled = true;
 
         try {
+            const trackId = String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6);
             const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
             const folderSlug = slugName(currentFolder);
-            const repoFilePath = `${MUSIC_BASE_DIR}/${folderSlug}/${Date.now()}_${cleanFileName}`;
+            const repoFilePath = `${MUSIC_BASE_DIR}/${folderSlug}/${trackId}_${cleanFileName}`;
             const rawAudioUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${repoFilePath}`;
-            const blobUrl = URL.createObjectURL(file);
+
+            await saveAudioBlob(trackId, file);
 
             if (!catalog[currentFolder]) catalog[currentFolder] = [];
 
@@ -376,13 +418,13 @@
             }
 
             catalog[currentFolder].push({
-                id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
+                id: trackId,
                 title: title,
                 artist: artist,
                 folder: currentFolder,
                 filePath: repoFilePath,
                 remoteUrl: rawAudioUrl,
-                url: hasValidToken() ? rawAudioUrl : blobUrl
+                url: hasValidToken() ? rawAudioUrl : ""
             });
 
             renderTracks();
@@ -396,7 +438,7 @@
             setStatus(
                 synced
                     ? `✅ "${title}" enviada e JSON reescrito com sucesso!`
-                    : `✅ "${title}" salva na pasta "${currentFolder}" (${catalog[currentFolder].length} faixas)!`,
+                    : `✅ "${title}" salva (${catalog[currentFolder].length} faixas) pronta para tocar no player!`,
                 "success"
             );
         } catch (err) {
@@ -413,6 +455,7 @@
         if (!confirm(`Remover "${item.title}"?`)) return;
 
         try {
+            await deleteAudioBlob(item.id);
             list.splice(index, 1);
             renderTracks();
             setStatus("Reescrevendo JSON...");
