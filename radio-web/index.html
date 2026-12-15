@@ -141,7 +141,9 @@
     let currentFolder = "";
     let tracks = [];
     let currentIdx = 0;
+    let activeTrackId = null;
     let activeObjectUrl = null;
+    let hasInitializedTrack = false;
 
     function openAudioDB() {
         return new Promise((resolve, reject) => {
@@ -187,23 +189,69 @@
         return "";
     }
 
-    function applyCatalogData(data) {
+    function applyCatalogData(data, preservePlayback = true) {
         if (!data || typeof data !== "object" || Object.keys(data).length === 0) return false;
+
+        const previousTrack = tracks[currentIdx] || null;
+        const previousId = activeTrackId || (previousTrack ? previousTrack.id : null);
+        const previousTitle = previousTrack ? previousTrack.title : null;
+        const isCurrentlyPlaying = !audio.paused && Boolean(audio.src);
+
         catalog = data;
         if (!currentFolder || !catalog[currentFolder]) {
             currentFolder = Object.keys(catalog)[0];
         }
+
         setupFolders();
-        selectFolderTracks(currentFolder, false);
+        const newTracks = catalog[currentFolder] || [];
+        tracks = newTracks;
+        document.getElementById("countLabel").textContent = `${tracks.length} ${tracks.length === 1 ? "faixa" : "faixas"}`;
+
+        if (!tracks.length) {
+            if (!isCurrentlyPlaying) {
+                audio.pause();
+                audio.removeAttribute("src");
+                audio.load();
+                setPlayUI(false);
+            }
+            playerMsg.textContent = "";
+            document.getElementById("trackTitle").textContent = "Pasta sem músicas";
+            document.getElementById("trackArtist").textContent = currentFolder;
+            renderPlaylist();
+            return true;
+        }
+
+        // Mantém a faixa atual tocando sem interromper ao adicionar novas faixas
+        if (preservePlayback && (isCurrentlyPlaying || hasInitializedTrack)) {
+            let foundIdx = -1;
+            if (previousId) {
+                foundIdx = tracks.findIndex((t) => t.id === previousId);
+            }
+            if (foundIdx === -1 && previousTitle) {
+                foundIdx = tracks.findIndex((t) => t.title === previousTitle);
+            }
+
+            if (foundIdx !== -1) {
+                currentIdx = foundIdx;
+                activeTrackId = tracks[currentIdx].id || null;
+                document.getElementById("trackTitle").textContent = tracks[currentIdx].title;
+                document.getElementById("trackArtist").textContent = tracks[currentIdx].artist;
+                renderPlaylist();
+                return true;
+            }
+        }
+
+        hasInitializedTrack = true;
+        loadTrack(0, false);
         return true;
     }
 
-    async function loadCatalog() {
+    async function loadCatalog(preservePlayback = true) {
         const localRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
         if (localRaw) {
             try {
                 const localParsed = JSON.parse(localRaw);
-                if (applyCatalogData(localParsed)) return;
+                if (applyCatalogData(localParsed, preservePlayback)) return;
             } catch (e) {}
         }
 
@@ -217,7 +265,7 @@
                 const res = await fetch(url, { cache: "no-store" });
                 if (res.ok) {
                     const data = await res.json();
-                    if (applyCatalogData(data)) return;
+                    if (applyCatalogData(data, preservePlayback)) return;
                 }
             } catch (e) {}
         }
@@ -229,7 +277,7 @@
     window.addEventListener("storage", (e) => {
         if (e.key === LOCAL_STORAGE_KEY && e.newValue) {
             try {
-                applyCatalogData(JSON.parse(e.newValue));
+                applyCatalogData(JSON.parse(e.newValue), true);
             } catch (err) {}
         }
     });
@@ -248,11 +296,7 @@
 
     function changeFolder() {
         currentFolder = document.getElementById("folderPicker").value;
-        selectFolderTracks(currentFolder, true);
-    }
-
-    function selectFolderTracks(folderName, autoPlay) {
-        tracks = catalog[folderName] || [];
+        tracks = catalog[currentFolder] || [];
         document.getElementById("countLabel").textContent = `${tracks.length} ${tracks.length === 1 ? "faixa" : "faixas"}`;
         renderPlaylist();
 
@@ -261,13 +305,14 @@
             audio.removeAttribute("src");
             audio.load();
             setPlayUI(false);
-            playerMsg.textContent = "";
+            activeTrackId = null;
             document.getElementById("trackTitle").textContent = "Pasta sem músicas";
-            document.getElementById("trackArtist").textContent = folderName;
+            document.getElementById("trackArtist").textContent = currentFolder;
             return;
         }
 
-        loadTrack(0, autoPlay);
+        hasInitializedTrack = true;
+        loadTrack(0, true);
     }
 
     function renderPlaylist() {
@@ -288,7 +333,10 @@
                 </div>
                 <div class="item-tag">${active && !audio.paused ? "TOCANDO" : "OUVIR"}</div>
             `;
-            div.onclick = () => loadTrack(index, true);
+            div.onclick = () => {
+                hasInitializedTrack = true;
+                loadTrack(index, true);
+            };
             listEl.appendChild(div);
         });
     }
@@ -305,6 +353,7 @@
         if (!tracks.length) return;
         currentIdx = index;
         const track = tracks[currentIdx];
+        activeTrackId = track.id || null;
 
         document.getElementById("trackTitle").textContent = track.title;
         document.getElementById("trackArtist").textContent = track.artist;
@@ -345,6 +394,7 @@
         if (!tracks.length) return;
         const track = tracks[currentIdx];
         playerMsg.textContent = "";
+        hasInitializedTrack = true;
 
         if (!audio.src) {
             const src = await getAudioObjectUrl(track);
@@ -378,12 +428,14 @@
 
     function nextTrack() {
         if (!tracks.length) return;
+        hasInitializedTrack = true;
         const nextIdx = (currentIdx + 1) % tracks.length;
         loadTrack(nextIdx, true);
     }
 
     function prevTrack() {
         if (!tracks.length) return;
+        hasInitializedTrack = true;
         const prevIdx = (currentIdx - 1 + tracks.length) % tracks.length;
         loadTrack(prevIdx, true);
     }
@@ -432,7 +484,7 @@
         }
     }
 
-    loadCatalog();
+    loadCatalog(false);
 </script>
 
 </body>
