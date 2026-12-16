@@ -30,6 +30,14 @@
       font-size: 22px;
       color: #ffffff;
     }
+    .status-badge {
+      font-size: 12px;
+      font-weight: bold;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #064e3b;
+      color: #34d399;
+    }
     .card {
       background: #122035;
       border: 1px solid #243b5a;
@@ -80,6 +88,24 @@
     .btn-vermelho { background: #dc2626; }
     .btn-azul { background: #2563eb; width: 100%; padding: 12px; font-size: 15px; }
     .btn-excluir-item { background: #dc2626; padding: 8px 12px; font-size: 12px; }
+    .preview-pasta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #0b1524;
+      border: 1px solid #1e334d;
+    }
+    .preview-pasta img {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #3b82f6;
+      background: #1e3a5f;
+    }
     .status {
       margin-top: 10px;
       font-size: 13px;
@@ -120,7 +146,10 @@
   <div class="wrap">
     <div class="topo">
       <h1>🎛️ Painel de Músicas</h1>
-      <button id="btnTestarConexao" class="btn-conexao" type="button">Testar Conexão GitHub</button>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="status-badge" id="db-status">Conectando...</span>
+        <button id="btnTestarConexao" class="btn-conexao" type="button">Testar Conexão GitHub</button>
+      </div>
     </div>
 
     <div class="card">
@@ -130,10 +159,22 @@
       <select id="selectPastaAdmin"></select>
 
       <label for="nomePastaInput">Nome da banda ou cantor</label>
-      <input id="nomePastaInput" type="text" placeholder="Ex.: Nenhum de Nós" />
+      <input id="nomePastaInput" type="text" placeholder="Ex.: Boizinho Trap Suit" />
+
+      <label for="fotoPastaInput">Foto padrão da pasta (PNG / imagem)</label>
+      <input id="fotoPastaInput" type="file" accept="image/png,image/*" />
+
+      <div class="preview-pasta">
+        <img id="previewPastaImg" alt="Foto da pasta" style="display:none;" />
+        <div id="previewPastaPlaceholder" style="width:48px;height:48px;border-radius:50%;background:#1e3a5f;display:flex;align-items:center;justify-content:center;border:2px solid #3b82f6;">🎤</div>
+        <div>
+          <strong id="previewPastaNome" style="display:block;font-size:14px;">Nenhuma pasta selecionada</strong>
+          <small id="previewPastaStatus" style="color:#94a3b8;font-size:12px;">Essa foto vale para todas as faixas da pasta</small>
+        </div>
+      </div>
 
       <div class="linha-botoes">
-        <button id="btnCriarPasta" class="btn-verde" type="button">Criar Pasta</button>
+        <button id="btnCriarPasta" class="btn-verde" type="button">Criar / Salvar Pasta</button>
         <button id="btnExcluirPasta" class="btn-vermelho" type="button">Excluir Pasta</button>
       </div>
       <div class="status" id="statusPasta"></div>
@@ -143,13 +184,13 @@
       <h2>⬆️ Upload de Música</h2>
 
       <label for="nomeMusicaInput">Nome Completo da Música</label>
-      <input id="nomeMusicaInput" type="text" placeholder="Ex.: 01 Camila, Camila" />
+      <input id="nomeMusicaInput" type="text" placeholder="Ex.: 01 Nome da Música" />
 
       <label for="autorBandaCantorInput">Autor / Banda / Cantor</label>
       <input id="autorBandaCantorInput" type="text" placeholder="Ex.: Banda / Cantor" />
 
-      <label for="fotoCantorInput">Foto do cantor (opcional)</label>
-      <input id="fotoCantorInput" type="file" accept="image/*" />
+      <label for="fotoCantorInput">Foto diferente só para esta faixa (opcional)</label>
+      <input id="fotoCantorInput" type="file" accept="image/png,image/*" />
 
       <label for="arquivoMp3Input">Escolher arquivo</label>
       <input id="arquivoMp3Input" type="file" accept=".mp3,audio/mpeg,audio/*" />
@@ -164,20 +205,45 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCb2e5ygvIiUOjyk8GBrZY2VHWiGV2J40",
+      authDomain: "midia-indoor-tv.firebaseapp.com",
+      databaseURL: "https://midia-indoor-tv-default-rtdb.firebaseio.com",
+      projectId: "midia-indoor-tv",
+      storageBucket: "midia-indoor-tv.firebasestorage.app",
+      messagingSenderId: "109737905370",
+      appId: "1:109737905370:web:1cddd91892dd64255d69e3"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const storage = getStorage(app);
+    const configRef = ref(db, "radio_web_config");
+
     const STORAGE_KEY = "radio_web_mp3_state_v1";
-    const channel = new BroadcastChannel("radio_web_mp3_channel");
 
     let estado = {
       pastas: [],
       musicas: [],
+      fotosPastas: {},
       fotosCantores: {},
       pastaAtual: "",
       musicaAtualId: null
     };
 
+    const dbStatus = document.getElementById("db-status");
     const selectPastaAdmin = document.getElementById("selectPastaAdmin");
     const nomePastaInput = document.getElementById("nomePastaInput");
+    const fotoPastaInput = document.getElementById("fotoPastaInput");
+    const previewPastaImg = document.getElementById("previewPastaImg");
+    const previewPastaPlaceholder = document.getElementById("previewPastaPlaceholder");
+    const previewPastaNome = document.getElementById("previewPastaNome");
+    const previewPastaStatus = document.getElementById("previewPastaStatus");
     const statusPasta = document.getElementById("statusPasta");
     const nomeMusicaInput = document.getElementById("nomeMusicaInput");
     const autorBandaCantorInput = document.getElementById("autorBandaCantorInput");
@@ -186,34 +252,14 @@
     const statusUpload = document.getElementById("statusUpload");
     const listaMusicasAdmin = document.getElementById("listaMusicasAdmin");
 
-    function carregar() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          estado = {
-            pastas: Array.isArray(parsed.pastas) ? parsed.pastas : [],
-            musicas: Array.isArray(parsed.musicas) ? parsed.musicas : [],
-            fotosCantores: parsed.fotosCantores && typeof parsed.fotosCantores === "object" ? parsed.fotosCantores : {},
-            pastaAtual: parsed.pastaAtual || "",
-            musicaAtualId: parsed.musicaAtualId || null
-          };
-        }
-      } catch (e) {}
-      if (!estado.pastaAtual && estado.pastas.length) {
-        estado.pastaAtual = estado.pastas[0];
-      }
-      renderizar();
+    function normalizarLista(val) {
+      if (Array.isArray(val)) return val.filter(Boolean);
+      if (val && typeof val === "object") return Object.values(val).filter(Boolean);
+      return [];
     }
 
-    function salvar() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
-      } catch (e) {
-        statusUpload.textContent = "Aviso: limite de armazenamento local atingido para arquivos muito grandes.";
-      }
-      channel.postMessage(estado);
-      renderizar();
+    function sanitizarCaminho(str) {
+      return (str || "arquivo").replace(/[^a-zA-Z0-9._-]/g, "_");
     }
 
     function arquivoParaDataURL(file) {
@@ -223,6 +269,48 @@
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+    }
+
+    async function enviarArquivoParaNuvem(file, pastaDestino) {
+      const nomeSeguro = `${Date.now()}_${sanitizarCaminho(file.name)}`;
+      const arquivoRef = storageRef(storage, `radio_web/${sanitizarCaminho(pastaDestino)}/${nomeSeguro}`);
+      await uploadBytes(arquivoRef, file, { contentType: file.type || "application/octet-stream" });
+      return await getDownloadURL(arquivoRef);
+    }
+
+    async function salvarNaNuvem(mensagemOk = "") {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
+      } catch (e) {}
+
+      const payload = {
+        pastas: estado.pastas || [],
+        musicas: estado.musicas || [],
+        fotosPastas: estado.fotosPastas || {},
+        fotosCantores: estado.fotosCantores || {},
+        pastaAtual: estado.pastaAtual || "",
+        musicaAtualId: estado.musicaAtualId || null,
+        updatedAt: Date.now()
+      };
+
+      await set(configRef, payload);
+      renderizar();
+      if (mensagemOk) {
+        statusUpload.textContent = mensagemOk;
+      }
+    }
+
+    function obterFotoEfetiva(musica) {
+      if (musica && musica.fotoCantor) return musica.fotoCantor;
+      const pastaRef = (musica && musica.pasta) || estado.pastaAtual || "";
+      if (pastaRef && estado.fotosPastas && estado.fotosPastas[pastaRef]) {
+        return estado.fotosPastas[pastaRef];
+      }
+      if (musica && musica.cantor && estado.fotosCantores) {
+        const chave = musica.cantor.trim().toLowerCase();
+        if (estado.fotosCantores[chave]) return estado.fotosCantores[chave];
+      }
+      return "";
     }
 
     document.getElementById("btnTestarConexao").addEventListener("click", async () => {
@@ -239,34 +327,58 @@
       }
     });
 
-    document.getElementById("btnCriarPasta").addEventListener("click", () => {
-      const nome = nomePastaInput.value.trim();
+    document.getElementById("btnCriarPasta").addEventListener("click", async () => {
+      const nome = nomePastaInput.value.trim() || estado.pastaAtual;
       if (!nome) {
-        statusPasta.textContent = "Digite o nome da banda ou cantor para criar a pasta.";
+        statusPasta.textContent = "Digite ou escolha o nome da pasta para salvar.";
         return;
       }
+
       if (!estado.pastas.includes(nome)) {
         estado.pastas.push(nome);
       }
       estado.pastaAtual = nome;
+
+      const fotoPastaFile = fotoPastaInput.files[0];
+      if (fotoPastaFile) {
+        statusPasta.textContent = "Enviando foto da pasta...";
+        try {
+          estado.fotosPastas[nome] = await enviarArquivoParaNuvem(fotoPastaFile, `pastas/${nome}`);
+        } catch (err) {
+          estado.fotosPastas[nome] = await arquivoParaDataURL(fotoPastaFile);
+        }
+        fotoPastaInput.value = "";
+      }
+
       nomePastaInput.value = "";
-      statusPasta.textContent = `Pasta "${nome}" selecionada.`;
-      salvar();
+      try {
+        await salvarNaNuvem("");
+        statusPasta.textContent = `Pasta "${nome}" salva e sincronizada.`;
+      } catch (err) {
+        statusPasta.textContent = `Erro ao salvar no Firebase: ${err.message}`;
+      }
     });
 
-    document.getElementById("btnExcluirPasta").addEventListener("click", () => {
+    document.getElementById("btnExcluirPasta").addEventListener("click", async () => {
       const alvo = estado.pastaAtual;
       if (!alvo) return;
       estado.pastas = estado.pastas.filter((p) => p !== alvo);
       estado.musicas = estado.musicas.filter((m) => m.pasta !== alvo);
+      delete estado.fotosPastas[alvo];
       estado.pastaAtual = estado.pastas[0] || "";
-      statusPasta.textContent = `Pasta "${alvo}" excluída.`;
-      salvar();
+      try {
+        await salvarNaNuvem("");
+        statusPasta.textContent = `Pasta "${alvo}" excluída.`;
+      } catch (err) {
+        statusPasta.textContent = `Erro ao excluir no Firebase: ${err.message}`;
+      }
     });
 
-    selectPastaAdmin.addEventListener("change", () => {
+    selectPastaAdmin.addEventListener("change", async () => {
       estado.pastaAtual = decodeURIComponent(selectPastaAdmin.value);
-      salvar();
+      try {
+        await salvarNaNuvem("");
+      } catch (err) {}
     });
 
     document.getElementById("btnEnviarSalvar").addEventListener("click", async () => {
@@ -287,48 +399,98 @@
       const nomeCompleto = nomeMusicaInput.value.trim() || file.name.replace(/\.mp3$/i, "");
       const autor = autorInput || pasta;
 
-      statusUpload.textContent = "Enviando e salvando música...";
-      const src = await arquivoParaDataURL(file);
+      statusUpload.textContent = "Enviando MP3 para a nuvem...";
 
-      let fotoCantor = "";
-      const fotoFile = fotoCantorInput.files[0];
-      if (fotoFile) {
-        fotoCantor = await arquivoParaDataURL(fotoFile);
-        const chaveCantor = autor.trim().toLowerCase();
-        const chavePasta = pasta.trim().toLowerCase();
-        if (chaveCantor) estado.fotosCantores[chaveCantor] = fotoCantor;
-        if (chavePasta) estado.fotosCantores[chavePasta] = fotoCantor;
+      try {
+        const fotoPastaFile = fotoPastaInput.files[0];
+        if (fotoPastaFile) {
+          try {
+            estado.fotosPastas[pasta] = await enviarArquivoParaNuvem(fotoPastaFile, `pastas/${pasta}`);
+          } catch (e) {
+            estado.fotosPastas[pasta] = await arquivoParaDataURL(fotoPastaFile);
+          }
+          fotoPastaInput.value = "";
+        }
+
+        let audioSrc = "";
+        try {
+          audioSrc = await enviarArquivoParaNuvem(file, `musicas/${pasta}`);
+        } catch (storageErr) {
+          audioSrc = await arquivoParaDataURL(file);
+        }
+
+        let fotoFaixa = "";
+        const fotoFile = fotoCantorInput.files[0];
+        if (fotoFile) {
+          try {
+            fotoFaixa = await enviarArquivoParaNuvem(fotoFile, `faixas/${pasta}`);
+          } catch (e) {
+            fotoFaixa = await arquivoParaDataURL(fotoFile);
+          }
+          const chaveCantor = autor.trim().toLowerCase();
+          if (chaveCantor) estado.fotosCantores[chaveCantor] = fotoFaixa;
+        }
+
+        const novaMusica = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          pasta,
+          nome: nomeCompleto,
+          banda: pasta,
+          cantor: autor,
+          fotoCantor: fotoFaixa,
+          arquivo: file.name,
+          src: audioSrc
+        };
+
+        estado.musicas.push(novaMusica);
+        if (!estado.musicaAtualId) estado.musicaAtualId = novaMusica.id;
+
+        nomeMusicaInput.value = "";
+        autorBandaCantorInput.value = "";
+        fotoCantorInput.value = "";
+        arquivoMp3Input.value = "";
+
+        await salvarNaNuvem(`"${nomeCompleto}" salva em "${pasta}" para outros dispositivos.`);
+      } catch (err) {
+        statusUpload.textContent = `Erro ao salvar música: ${err.message}`;
       }
-
-      const novaMusica = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        pasta,
-        nome: nomeCompleto,
-        banda: pasta,
-        cantor: autor,
-        fotoCantor,
-        arquivo: file.name,
-        src
-      };
-
-      estado.musicas.push(novaMusica);
-      if (!estado.musicaAtualId) estado.musicaAtualId = novaMusica.id;
-
-      nomeMusicaInput.value = "";
-      autorBandaCantorInput.value = "";
-      fotoCantorInput.value = "";
-      arquivoMp3Input.value = "";
-      statusUpload.textContent = `"${nomeCompleto}" salva em "${pasta}".`;
-      salvar();
     });
 
-    window.excluirMusica = (id) => {
+    window.excluirMusica = async (id) => {
       estado.musicas = estado.musicas.filter((m) => m.id !== id);
       if (estado.musicaAtualId === id) {
         estado.musicaAtualId = estado.musicas[0] ? estado.musicas[0].id : null;
       }
-      salvar();
+      try {
+        await salvarNaNuvem("");
+        statusUpload.textContent = "Música excluída.";
+      } catch (err) {
+        statusUpload.textContent = `Erro ao excluir: ${err.message}`;
+      }
     };
+
+    function renderizarPreviewPasta() {
+      if (!estado.pastaAtual) {
+        previewPastaNome.textContent = "Nenhuma pasta selecionada";
+        previewPastaStatus.textContent = "Crie ou escolha uma pasta acima";
+        previewPastaImg.style.display = "none";
+        previewPastaPlaceholder.style.display = "flex";
+        return;
+      }
+      previewPastaNome.textContent = estado.pastaAtual;
+      const fotoPasta = estado.fotosPastas && estado.fotosPastas[estado.pastaAtual];
+      if (fotoPasta) {
+        previewPastaImg.src = fotoPasta;
+        previewPastaImg.style.display = "block";
+        previewPastaPlaceholder.style.display = "none";
+        previewPastaStatus.textContent = "Foto padrão definida para esta pasta";
+      } else {
+        previewPastaImg.removeAttribute("src");
+        previewPastaImg.style.display = "none";
+        previewPastaPlaceholder.style.display = "flex";
+        previewPastaStatus.textContent = "Sem foto padrão nesta pasta (usa a foto da faixa se houver)";
+      }
+    }
 
     function renderizar() {
       if (!estado.pastas.length) {
@@ -338,6 +500,8 @@
           .map((p) => `<option value="${encodeURIComponent(p)}" ${p === estado.pastaAtual ? "selected" : ""}>${p}</option>`)
           .join("");
       }
+
+      renderizarPreviewPasta();
 
       const visiveis = estado.pastaAtual
         ? estado.musicas.filter((m) => m.pasta === estado.pastaAtual)
@@ -350,7 +514,8 @@
 
       listaMusicasAdmin.innerHTML = visiveis
         .map((m) => {
-          const thumb = m.fotoCantor || (estado.fotosCantores && estado.fotosCantores[(m.cantor || "").toLowerCase()]) || "";
+          const thumb = obterFotoEfetiva(m);
+          const origem = m.fotoCantor ? "Foto própria da faixa" : "Foto da pasta";
           const thumbHtml = thumb
             ? `<img class="thumb-cantor" src="${thumb}" alt="${m.cantor}" />`
             : `<div class="thumb-cantor" style="display:flex;align-items:center;justify-content:center;">🎤</div>`;
@@ -360,7 +525,7 @@
                 ${thumbHtml}
                 <div>
                   <strong>${m.nome}</strong>
-                  <small>Pasta/Banda: ${m.pasta} • Cantor/Autor: ${m.cantor}</small>
+                  <small>Pasta/Banda: ${m.pasta} • Cantor/Autor: ${m.cantor} (${origem})</small>
                 </div>
               </div>
               <button class="btn-excluir-item" type="button" onclick="excluirMusica('${m.id}')">Excluir</button>
@@ -370,14 +535,24 @@
         .join("");
     }
 
-    channel.onmessage = (ev) => {
-      if (ev.data) {
-        estado = ev.data;
+    onValue(configRef, (snapshot) => {
+      dbStatus.textContent = "● Online (Sincronizado)";
+      const data = snapshot.val();
+      if (data) {
+        estado = {
+          pastas: normalizarLista(data.pastas),
+          musicas: normalizarLista(data.musicas),
+          fotosPastas: data.fotosPastas && typeof data.fotosPastas === "object" ? data.fotosPastas : {},
+          fotosCantores: data.fotosCantores && typeof data.fotosCantores === "object" ? data.fotosCantores : {},
+          pastaAtual: data.pastaAtual || estado.pastaAtual || "",
+          musicaAtualId: data.musicaAtualId || estado.musicaAtualId || null
+        };
+        if (!estado.pastaAtual && estado.pastas.length) {
+          estado.pastaAtual = estado.pastas[0];
+        }
         renderizar();
       }
-    };
-
-    carregar();
+    });
   </script>
 </body>
 </html>
