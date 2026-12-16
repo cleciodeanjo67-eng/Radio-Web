@@ -1,553 +1,518 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Painel de Músicas</title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        body { background-color: #0f172a; color: #f8fafc; padding: 20px; }
-        .container { max-width: 760px; margin: 0 auto; }
-        h1 { text-align: center; color: #38bdf8; margin-bottom: 20px; font-size: 24px; }
-        .card {
-            background: #1e293b; padding: 20px; border-radius: 14px;
-            margin-bottom: 20px; box-shadow: 0 6px 20px rgba(0,0,0,0.35);
-            border: 1px solid rgba(255,255,255,0.06);
-        }
-        h2 { font-size: 18px; margin-bottom: 14px; color: #f1f5f9; }
-        .form-group { margin-bottom: 14px; }
-        label { display: block; margin-bottom: 6px; font-size: 13px; color: #94a3b8; }
-        input[type="text"], input[type="file"], select {
-            width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #334155;
-            background: #0f172a; color: #fff; font-size: 15px;
-        }
-        .row-btn { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-        button {
-            padding: 12px 16px; border: none; border-radius: 8px;
-            background: #0284c7; color: #fff; font-size: 15px; font-weight: bold;
-            cursor: pointer; transition: 0.2s;
-        }
-        button:hover { background: #0369a1; }
-        button:disabled { background: #475569; cursor: not-allowed; }
-        .btn-full { width: 100%; padding: 14px; font-size: 16px; }
-        .btn-save { background: #16a34a; }
-        .btn-save:hover { background: #15803d; }
-        .btn-delete { background: #ef4444; padding: 8px 12px; font-size: 13px; }
-        .btn-delete:hover { background: #dc2626; }
-        .btn-test { background: #6366f1; padding: 8px 12px; font-size: 13px; }
-        .btn-test:hover { background: #4f46e5; }
-
-        .status { margin-top: 12px; font-size: 14px; text-align: center; color: #38bdf8; word-break: break-word; min-height: 20px; white-space: pre-line; }
-        .status.error { color: #f87171; font-weight: bold; }
-        .status.success { color: #4ade80; font-weight: bold; }
-
-        .track-item {
-            display: flex; justify-content: space-between; align-items: center; gap: 12px;
-            background: #0f172a; padding: 12px 14px; border-radius: 10px; margin-bottom: 10px;
-            border-left: 4px solid #38bdf8; flex-wrap: wrap;
-        }
-        .track-meta strong { font-size: 15px; color: #f8fafc; display: block; }
-        .track-meta span { font-size: 12px; color: #94a3b8; word-break: break-all; }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radio-Web • Player de Músicas</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #0b1320;
+      color: #f1f5f9;
+    }
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .seletor-box {
+      background: #132033;
+      border: 1px solid #243854;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+    }
+    .seletor-label {
+      display: block;
+      font-size: 12px;
+      font-weight: bold;
+      letter-spacing: 0.6px;
+      color: #93c5fd;
+      margin-bottom: 8px;
+    }
+    select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 8px;
+      border: 1px solid #334e73;
+      background: #0d1726;
+      color: #f8fafc;
+      font-size: 15px;
+      font-weight: bold;
+    }
+    .player-card {
+      background: linear-gradient(180deg, #162438 0%, #101927 100%);
+      border: 1px solid #253b58;
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .faixa-topo {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .foto-cantor-box {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: #1d4ed8;
+      border: 3px solid #3b82f6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+    .foto-cantor-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    .foto-cantor-box.com-foto img {
+      display: block;
+    }
+    .foto-cantor-box .placeholder-icone {
+      font-size: 28px;
+      line-height: 1;
+    }
+    .foto-cantor-box.com-foto .placeholder-icone {
+      display: none;
+    }
+    @keyframes girarDisco {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .foto-cantor-box.girando {
+      animation: girarDisco 10s linear infinite;
+    }
+    .faixa-titulo {
+      font-size: 19px;
+      font-weight: bold;
+      color: #ffffff;
+      margin: 0 0 4px 0;
+    }
+    .faixa-sub {
+      font-size: 14px;
+      color: #94a3b8;
+      margin: 0;
+    }
+    .progresso-linha {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 16px;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: #2563eb;
+      cursor: pointer;
+    }
+    .controles {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+    }
+    .btn-round {
+      border: 0;
+      border-radius: 50%;
+      background: #1e3a5f;
+      color: #ffffff;
+      font-weight: bold;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-round.side {
+      width: 46px;
+      height: 46px;
+      font-size: 16px;
+    }
+    .btn-round.play {
+      width: 58px;
+      height: 58px;
+      background: #2563eb;
+      font-size: 20px;
+    }
+    .btn-round:hover { filter: brightness(1.12); }
+    .lista-box {
+      background: #132033;
+      border: 1px solid #243854;
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .lista-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+    .lista-titulo {
+      font-size: 13px;
+      font-weight: bold;
+      letter-spacing: 0.5px;
+      color: #93c5fd;
+    }
+    .badge-faixas {
+      background: #1e3a5f;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: bold;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .item-faixa {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #0d1726;
+      border: 1px solid #1e334d;
+      margin-bottom: 10px;
+    }
+    .item-faixa:last-child { margin-bottom: 0; }
+    .item-faixa.ativa {
+      border-color: #3b82f6;
+      background: #132642;
+    }
+    .item-info strong {
+      display: block;
+      font-size: 15px;
+      color: #f8fafc;
+      margin-bottom: 3px;
+    }
+    .item-info small {
+      color: #94a3b8;
+      font-size: 13px;
+    }
+    .btn-ouvir {
+      border: 0;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #ffffff;
+      font-weight: bold;
+      font-size: 12px;
+      padding: 9px 14px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .btn-ouvir:hover { background: #1d4ed8; }
+    .vazio {
+      color: #94a3b8;
+      font-size: 14px;
+      padding: 8px 0;
+    }
+  </style>
 </head>
 <body>
+  <div class="wrap">
+    <div class="seletor-box">
+      <label class="seletor-label" for="selectPasta">ESCOLHA A PASTA / BANDA / CANTOR</label>
+      <select id="selectPasta"></select>
+    </div>
 
-<div class="container">
-    <h1>🎛️ Painel de Músicas</h1>
-
-    <div class="card">
-        <div class="row-btn" style="justify-content: space-between; margin-bottom: 12px;">
-            <h2 style="margin-bottom: 0;">📁 Pasta / Banda / Cantor</h2>
-            <button class="btn-test" onclick="testGitHubConnection()">Testar Conexão GitHub</button>
+    <div class="player-card">
+      <div class="faixa-topo">
+        <div id="fotoCantorBox" class="foto-cantor-box">
+          <img id="fotoCantorImg" alt="Foto do cantor" />
+          <span class="placeholder-icone">🎤</span>
         </div>
-        <div class="form-group">
-            <label>Escolha uma pasta existente ou digite o nome de uma nova para criar</label>
-            <div class="row-btn">
-                <select id="folderSelect" onchange="onSelectFolder()" style="flex:1; min-width:200px;"></select>
-                <input type="text" id="newFolderInput" placeholder="Nome da banda ou cantor" style="flex:1; min-width:200px;">
-                <button class="btn-save" onclick="createFolderAndSync()">Criar Pasta</button>
-                <button class="btn-delete" onclick="deleteCurrentFolder()" title="Apagar esta pasta inteira">Excluir Pasta</button>
+        <div>
+          <p class="faixa-titulo" id="tituloAtual">Nenhuma música selecionada</p>
+          <p class="faixa-sub" id="subtituloAtual">Escolha uma pasta ou música abaixo</p>
+        </div>
+      </div>
+
+      <audio id="audioPlayer"></audio>
+
+      <div class="progresso-linha">
+        <span id="tempoAtual">0:00</span>
+        <input id="barraProgresso" type="range" min="0" max="100" value="0" step="0.1" />
+        <span id="tempoTotal">0:00</span>
+      </div>
+
+      <div class="controles">
+        <button id="btnPrev" class="btn-round side" type="button" title="Anterior">⏮</button>
+        <button id="btnPlayPause" class="btn-round play" type="button" title="Play / Pause">▶</button>
+        <button id="btnNext" class="btn-round side" type="button" title="Próxima">⏭</button>
+      </div>
+    </div>
+
+    <div class="lista-box">
+      <div class="lista-header">
+        <span class="lista-titulo">ESCOLHA UMA MÚSICA OU OUÇA DIRETO</span>
+        <span class="badge-faixas" id="contadorFaixas">0 FAIXAS</span>
+      </div>
+      <div id="listaFaixas"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "radio_web_mp3_state_v1";
+    const channel = new BroadcastChannel("radio_web_mp3_channel");
+
+    let estado = {
+      pastas: [],
+      musicas: [],
+      fotosCantores: {},
+      pastaAtual: "",
+      musicaAtualId: null
+    };
+
+    const selectPasta = document.getElementById("selectPasta");
+    const audioPlayer = document.getElementById("audioPlayer");
+    const fotoCantorBox = document.getElementById("fotoCantorBox");
+    const fotoCantorImg = document.getElementById("fotoCantorImg");
+    const tituloAtual = document.getElementById("tituloAtual");
+    const subtituloAtual = document.getElementById("subtituloAtual");
+    const tempoAtual = document.getElementById("tempoAtual");
+    const tempoTotal = document.getElementById("tempoTotal");
+    const barraProgresso = document.getElementById("barraProgresso");
+    const btnPlayPause = document.getElementById("btnPlayPause");
+    const contadorFaixas = document.getElementById("contadorFaixas");
+    const listaFaixas = document.getElementById("listaFaixas");
+
+    function formatarTempo(seg) {
+      if (!isFinite(seg) || seg < 0) return "0:00";
+      const m = Math.floor(seg / 60);
+      const s = Math.floor(seg % 60);
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    function atualizarGiroFoto() {
+      const estaTocando = !audioPlayer.paused && !audioPlayer.ended && Boolean(audioPlayer.src);
+      fotoCantorBox.classList.toggle("girando", estaTocando);
+    }
+
+    function obterFotoDaFaixa(faixa) {
+      if (!faixa) return "";
+      if (faixa.fotoCantor) return faixa.fotoCantor;
+      const chaveCantor = (faixa.cantor || "").trim().toLowerCase();
+      const chavePasta = (faixa.pasta || "").trim().toLowerCase();
+      const mapa = estado.fotosCantores || {};
+      if (chaveCantor && mapa[chaveCantor]) return mapa[chaveCantor];
+      if (chavePasta && mapa[chavePasta]) return mapa[chavePasta];
+      return "";
+    }
+
+    function carregarEstado() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          estado = {
+            pastas: Array.isArray(parsed.pastas) ? parsed.pastas : [],
+            musicas: Array.isArray(parsed.musicas) ? parsed.musicas : [],
+            fotosCantores: parsed.fotosCantores && typeof parsed.fotosCantores === "object" ? parsed.fotosCantores : {},
+            pastaAtual: parsed.pastaAtual || "",
+            musicaAtualId: parsed.musicaAtualId || null
+          };
+        }
+      } catch (e) {}
+
+      const todasPastas = obterTodasPastas();
+      if (!estado.pastaAtual || !todasPastas.includes(estado.pastaAtual)) {
+        estado.pastaAtual = todasPastas[0] || "";
+      }
+      renderizarTudo();
+    }
+
+    function salvarEstado() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
+      } catch (e) {}
+      channel.postMessage(estado);
+    }
+
+    function obterTodasPastas() {
+      const setPastas = new Set(estado.pastas || []);
+      for (const m of estado.musicas || []) {
+        if (m.pasta) setPastas.add(m.pasta);
+      }
+      return Array.from(setPastas);
+    }
+
+    function obterMusicasDaPasta(pasta) {
+      return (estado.musicas || []).filter((m) => m.pasta === pasta);
+    }
+
+    function renderizarSelectPastas() {
+      const pastas = obterTodasPastas();
+      if (!pastas.length) {
+        selectPasta.innerHTML = `<option value="">Nenhuma pasta cadastrada</option>`;
+        return;
+      }
+      selectPasta.innerHTML = pastas
+        .map((p) => `<option value="${encodeURIComponent(p)}" ${p === estado.pastaAtual ? "selected" : ""}>${p}</option>`)
+        .join("");
+    }
+
+    function renderizarListaFaixas() {
+      const faixas = obterMusicasDaPasta(estado.pastaAtual);
+      contadorFaixas.textContent = `${faixas.length} ${faixas.length === 1 ? "FAIXA" : "FAIXAS"}`;
+
+      if (!faixas.length) {
+        listaFaixas.innerHTML = `<div class="vazio">Nenhuma música nesta pasta ainda. Envie pelo painel de músicas.</div>`;
+        return;
+      }
+
+      listaFaixas.innerHTML = faixas
+        .map((m, i) => {
+          const ativa = m.id === estado.musicaAtualId ? "ativa" : "";
+          const detalhe = [m.banda, m.cantor].filter(Boolean).join(" • ") || m.pasta;
+          return `
+            <div class="item-faixa ${ativa}">
+              <div class="item-info">
+                <strong>${String(i + 1).padStart(2, "0")} ${m.nome}</strong>
+                <small>${detalhe}</small>
+              </div>
+              <button class="btn-ouvir" type="button" onclick="tocarMusicaPorId('${m.id}')">OUVIR</button>
             </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>⬆️ Upload de Música</h2>
-        <div class="form-group">
-            <label>Nome Completo da Música</label>
-            <input type="text" id="musicTitle" placeholder="Digite o nome completo da faixa">
-        </div>
-        <div class="form-group">
-            <label>Autor / Banda / Cantor</label>
-            <input type="text" id="musicArtist" placeholder="Digite o nome do artista ou banda">
-        </div>
-        <div class="form-group">
-            <label>Selecionar Arquivo de Música (do Celular ou PC)</label>
-            <input type="file" id="musicFile" accept="audio/*,.mp3,.wav,.ogg,.m4a">
-        </div>
-        <button class="btn-full" id="btnAdd" onclick="uploadAndSaveMusic()">🚀 Enviar e Salvar Música</button>
-        <div class="status" id="syncStatus"></div>
-    </div>
-
-    <div class="card">
-        <h2>🎵 Músicas na Pasta Atual (<span id="trackCount">0</span>)</h2>
-        <div id="tracksList">Nenhuma pasta criada ainda. Crie uma pasta acima para começar.</div>
-    </div>
-</div>
-
-<script>
-    const GITHUB_OWNER = "cleciodeanjo67-eng";
-    const GITHUB_REPO = "Radio-Web";
-    const GITHUB_BRANCH = "main";
-    const CATALOG_PATH = "radio-web/catalog.json";
-    const MUSIC_BASE_DIR = "radio-web/musicas";
-    const CHAVE_EMBUTIDA = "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";
-
-    const LOCAL_STORAGE_KEY = "radio_web_catalog_local_v1";
-    const DB_NAME = "RadioWebAudioDB";
-    const DB_STORE = "audios";
-
-    let catalog = {};
-    let currentFolder = "";
-    let catalogSha = null;
-
-    function getCleanToken() {
-        return String(CHAVE_EMBUTIDA || "").trim();
+          `;
+        })
+        .join("");
     }
 
-    function hasValidToken() {
-        const t = getCleanToken();
-        return Boolean(t && t !== "COLE_SUA_CHAVE_AQUI");
+    function renderizarPlayerAtual() {
+      const faixa = (estado.musicas || []).find((m) => m.id === estado.musicaAtualId);
+      if (!faixa) {
+        tituloAtual.textContent = "Nenhuma música selecionada";
+        subtituloAtual.textContent = estado.pastaAtual ? `Pasta: ${estado.pastaAtual}` : "Escolha uma pasta";
+        fotoCantorImg.removeAttribute("src");
+        fotoCantorBox.classList.remove("com-foto");
+        audioPlayer.removeAttribute("src");
+        btnPlayPause.textContent = "▶";
+        atualizarGiroFoto();
+        return;
+      }
+
+      tituloAtual.textContent = faixa.nome;
+      subtituloAtual.textContent = [faixa.banda, faixa.cantor, faixa.pasta].filter(Boolean).join(" • ");
+
+      const fotoUrl = obterFotoDaFaixa(faixa);
+      if (fotoUrl) {
+        if (fotoCantorImg.src !== fotoUrl) {
+          fotoCantorImg.src = fotoUrl;
+        }
+        fotoCantorBox.classList.add("com-foto");
+      } else {
+        fotoCantorImg.removeAttribute("src");
+        fotoCantorBox.classList.remove("com-foto");
+      }
+
+      if (audioPlayer.src !== faixa.src) {
+        audioPlayer.src = faixa.src;
+      }
+      atualizarGiroFoto();
     }
 
-    function openAudioDB() {
-        return new Promise((resolve, reject) => {
-            const req = indexedDB.open(DB_NAME, 1);
-            req.onupgradeneeded = () => {
-                const db = req.result;
-                if (!db.objectStoreNames.contains(DB_STORE)) {
-                    db.createObjectStore(DB_STORE);
-                }
-            };
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error || new Error("Erro ao abrir armazenamento de áudio."));
-        });
+    function renderizarTudo() {
+      renderizarSelectPastas();
+      renderizarPlayerAtual();
+      renderizarListaFaixas();
     }
 
-    async function saveAudioBlob(trackId, blob) {
-        const db = await openAudioDB();
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(DB_STORE, "readwrite");
-            tx.objectStore(DB_STORE).put(blob, trackId);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error || new Error("Erro ao salvar áudio no navegador."));
-        });
-    }
+    window.tocarMusicaPorId = (id) => {
+      const faixa = (estado.musicas || []).find((m) => m.id === id);
+      if (!faixa) return;
+      estado.pastaAtual = faixa.pasta || estado.pastaAtual;
+      estado.musicaAtualId = faixa.id;
+      salvarEstado();
+      renderizarTudo();
+      audioPlayer.src = faixa.src;
+      audioPlayer.play().catch(() => {});
+    };
 
-    async function deleteAudioBlob(trackId) {
-        if (!trackId) return;
-        try {
-            const db = await openAudioDB();
-            const tx = db.transaction(DB_STORE, "readwrite");
-            tx.objectStore(DB_STORE).delete(trackId);
-        } catch (e) {}
-    }
-
-    window.addEventListener("DOMContentLoaded", async () => {
-        await fetchCatalog();
+    selectPasta.addEventListener("change", () => {
+      estado.pastaAtual = decodeURIComponent(selectPasta.value);
+      const faixas = obterMusicasDaPasta(estado.pastaAtual);
+      if (faixas.length && !faixas.some((f) => f.id === estado.musicaAtualId)) {
+        estado.musicaAtualId = faixas[0].id;
+      }
+      salvarEstado();
+      renderizarTudo();
     });
 
-    function setStatus(msg, type = "") {
-        const el = document.getElementById("syncStatus");
-        el.className = "status" + (type ? " " + type : "");
-        el.innerText = msg;
+    btnPlayPause.addEventListener("click", () => {
+      const faixas = obterMusicasDaPasta(estado.pastaAtual);
+      if (!estado.musicaAtualId && faixas.length) {
+        estado.musicaAtualId = faixas[0].id;
+        renderizarPlayerAtual();
+      }
+      if (!audioPlayer.src) return;
+      if (audioPlayer.paused) {
+        audioPlayer.play().catch(() => {});
+      } else {
+        audioPlayer.pause();
+      }
+    });
+
+    function moverFaixa(passo) {
+      const faixas = obterMusicasDaPasta(estado.pastaAtual);
+      if (!faixas.length) return;
+      let idx = faixas.findIndex((f) => f.id === estado.musicaAtualId);
+      if (idx === -1) idx = 0;
+      const prox = (idx + passo + faixas.length) % faixas.length;
+      window.tocarMusicaPorId(faixas[prox].id);
     }
 
-    function slugName(str) {
-        return String(str || "pasta")
-            .toLowerCase()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .replace(/[^a-z0-9_-]+/g, "-")
-            .replace(/^-+|-+$/g, "") || "pasta";
-    }
+    document.getElementById("btnPrev").addEventListener("click", () => moverFaixa(-1));
+    document.getElementById("btnNext").addEventListener("click", () => moverFaixa(1));
+    audioPlayer.addEventListener("ended", () => {
+      atualizarGiroFoto();
+      moverFaixa(1);
+    });
 
-    function fileToBase64(file) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => {
-                const res = String(reader.result || "");
-                resolve(res.split(",")[1] || "");
-            };
-            reader.onerror = () => reject(new Error("Erro ao ler o arquivo de música."));
-            reader.readAsDataURL(file);
-        });
-    }
+    audioPlayer.addEventListener("play", () => {
+      btnPlayPause.textContent = "⏸";
+      atualizarGiroFoto();
+    });
+    audioPlayer.addEventListener("pause", () => {
+      btnPlayPause.textContent = "▶";
+      atualizarGiroFoto();
+    });
 
-    function utf8ToBase64(str) {
-        const bytes = new TextEncoder().encode(str);
-        let bin = "";
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        return btoa(bin);
-    }
+    audioPlayer.addEventListener("timeupdate", () => {
+      tempoAtual.textContent = formatarTempo(audioPlayer.currentTime);
+      tempoTotal.textContent = formatarTempo(audioPlayer.duration);
+      if (audioPlayer.duration > 0) {
+        barraProgresso.value = (audioPlayer.currentTime / audioPlayer.duration) * 100;
+      }
+    });
 
-    function base64ToUtf8(b64) {
-        const clean = b64.replace(/\n/g, "");
-        const bin = atob(clean);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return new TextDecoder().decode(bytes);
-    }
+    barraProgresso.addEventListener("input", () => {
+      if (audioPlayer.duration > 0) {
+        audioPlayer.currentTime = (barraProgresso.value / 100) * audioPlayer.duration;
+      }
+    });
 
-    async function repoContentsRequest(filePath, method = "GET", bodyObj = null) {
-        const headers = { "Accept": "application/vnd.github+json" };
-        if (hasValidToken()) {
-            headers["Authorization"] = `Bearer ${getCleanToken()}`;
-        }
-        if (bodyObj) {
-            headers["Content-Type"] = "application/json";
-        }
+    channel.onmessage = (ev) => {
+      if (ev.data) {
+        estado = ev.data;
+        renderizarTudo();
+      }
+    };
 
-        const baseUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${filePath}`;
-        const url = method === "GET" ? `${baseUrl}?ref=${encodeURIComponent(GITHUB_BRANCH)}&t=${Date.now()}` : baseUrl;
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        estado = JSON.parse(e.newValue);
+        renderizarTudo();
+      }
+    });
 
-        const res = await fetch(url, {
-            method,
-            headers,
-            body: bodyObj ? JSON.stringify(bodyObj) : null
-        });
-
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            throw new Error(`[HTTP ${res.status}] ${data.message || "Falha na API do GitHub"}`);
-        }
-        return data;
-    }
-
-    async function testGitHubConnection() {
-        if (!hasValidToken()) {
-            setStatus("Chave vazia ou inválida em CHAVE_EMBUTIDA.", "error");
-            return;
-        }
-        try {
-            setStatus("Testando acesso ao repositório e ao catalog.json...");
-            const data = await repoContentsRequest(CATALOG_PATH, "GET");
-            catalogSha = data.sha || null;
-            setStatus(`✅ Conexão OK! Arquivo "${CATALOG_PATH}" encontrado na branch "${GITHUB_BRANCH}".`, "success");
-        } catch (err) {
-            setStatus(`❌ Falha na conexão com o GitHub:\n${err.message}`, "error");
-        }
-    }
-
-    function buildCleanCatalog() {
-        const clean = {};
-        Object.keys(catalog).forEach((folder) => {
-            clean[folder] = (catalog[folder] || []).map((t) => ({
-                id: String(t.id || ""),
-                title: String(t.title || ""),
-                artist: String(t.artist || folder),
-                folder: String(t.folder || folder),
-                filePath: String(t.filePath || ""),
-                url: String(t.remoteUrl || (t.url && t.url.startsWith("http") ? t.url : ""))
-            }));
-        });
-        return clean;
-    }
-
-    function saveLocalBackup() {
-        try {
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(buildCleanCatalog()));
-        } catch (e) {}
-    }
-
-    function loadLocalBackup() {
-        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (!raw) return false;
-        try {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === "object") {
-                catalog = parsed;
-                const keys = Object.keys(catalog);
-                if (keys.length > 0 && (!currentFolder || !catalog[currentFolder])) {
-                    currentFolder = keys[0];
-                }
-                return true;
-            }
-        } catch (e) {}
-        return false;
-    }
-
-    async function fetchCatalog() {
-        if (hasValidToken()) {
-            try {
-                const data = await repoContentsRequest(CATALOG_PATH, "GET");
-                catalogSha = data.sha || null;
-                const parsed = JSON.parse(base64ToUtf8(data.content || "{}"));
-                if (parsed && typeof parsed === "object") {
-                    catalog = parsed;
-                    const keys = Object.keys(catalog);
-                    if (keys.length > 0 && (!currentFolder || !catalog[currentFolder])) {
-                        currentFolder = keys[0];
-                    }
-                    saveLocalBackup();
-                }
-            } catch (err) {
-                loadLocalBackup();
-                setStatus(`⚠️ Não foi possível ler o catalog.json remoto:\n${err.message}`, "error");
-            }
-        } else {
-            loadLocalBackup();
-        }
-        renderFolders();
-        renderTracks();
-    }
-
-    async function syncCatalogToRepo(commitMessage) {
-        const cleanCatalog = buildCleanCatalog();
-        saveLocalBackup();
-
-        if (!hasValidToken()) {
-            throw new Error("Sem chave válida configurada para enviar ao GitHub.");
-        }
-
-        try {
-            const latest = await repoContentsRequest(CATALOG_PATH, "GET");
-            if (latest && latest.sha) catalogSha = latest.sha;
-        } catch (e) {}
-
-        const payload = {
-            message: commitMessage || "Reescreve catalog.json",
-            content: utf8ToBase64(JSON.stringify(cleanCatalog, null, 2)),
-            branch: GITHUB_BRANCH
-        };
-        if (catalogSha) payload.sha = catalogSha;
-
-        const resData = await repoContentsRequest(CATALOG_PATH, "PUT", payload);
-        if (resData && resData.content && resData.content.sha) {
-            catalogSha = resData.content.sha;
-        }
-        return true;
-    }
-
-    function renderFolders() {
-        const sel = document.getElementById("folderSelect");
-        sel.innerHTML = "";
-        const keys = Object.keys(catalog);
-
-        if (keys.length === 0) {
-            const opt = document.createElement("option");
-            opt.value = "";
-            opt.textContent = "-- Crie uma pasta ao lado --";
-            sel.appendChild(opt);
-            currentFolder = "";
-            return;
-        }
-
-        keys.forEach((name) => {
-            const opt = document.createElement("option");
-            opt.value = name;
-            opt.textContent = name;
-            if (name === currentFolder) opt.selected = true;
-            sel.appendChild(opt);
-        });
-    }
-
-    function onSelectFolder() {
-        currentFolder = document.getElementById("folderSelect").value;
-        renderTracks();
-    }
-
-    async function createFolderAndSync() {
-        const input = document.getElementById("newFolderInput");
-        const name = input.value.trim();
-        if (!name) {
-            setStatus("Digite o nome da pasta/banda antes de criar.", "error");
-            return;
-        }
-
-        const previousCatalog = JSON.parse(JSON.stringify(catalog));
-        const previousFolder = currentFolder;
-
-        if (!catalog[name]) catalog[name] = [];
-        currentFolder = name;
-        input.value = "";
-        renderFolders();
-        renderTracks();
-
-        try {
-            setStatus("Enviando nova pasta para o GitHub...");
-            await syncCatalogToRepo(`Cria pasta ${name}`);
-            setStatus(`✅ Pasta "${name}" publicada no GitHub para todos os dispositivos!`, "success");
-        } catch (err) {
-            catalog = previousCatalog;
-            currentFolder = previousFolder;
-            renderFolders();
-            renderTracks();
-            setStatus(`❌ Não enviou a pasta para o GitHub:\n${err.message}`, "error");
-        }
-    }
-
-    async function deleteCurrentFolder() {
-        if (!currentFolder || !catalog[currentFolder]) return;
-        if (!confirm(`Tem certeza que deseja excluir a pasta "${currentFolder}" e todas as músicas dela?`)) return;
-
-        const previousCatalog = JSON.parse(JSON.stringify(catalog));
-        const previousFolder = currentFolder;
-        const deletedList = catalog[currentFolder] || [];
-        const deletedName = currentFolder;
-
-        delete catalog[currentFolder];
-        const remainingKeys = Object.keys(catalog);
-        currentFolder = remainingKeys.length > 0 ? remainingKeys[0] : "";
-
-        renderFolders();
-        renderTracks();
-
-        try {
-            setStatus("Atualizando pasta no GitHub...");
-            await syncCatalogToRepo(`Remove pasta ${deletedName}`);
-            for (const t of deletedList) {
-                await deleteAudioBlob(t.id);
-            }
-            setStatus(`✅ Pasta "${deletedName}" removida do GitHub!`, "success");
-        } catch (err) {
-            catalog = previousCatalog;
-            currentFolder = previousFolder;
-            renderFolders();
-            renderTracks();
-            setStatus(`❌ Erro ao remover pasta no GitHub:\n${err.message}`, "error");
-        }
-    }
-
-    async function uploadAndSaveMusic() {
-        if (!currentFolder) {
-            setStatus("Crie ou selecione uma pasta/banda primeiro!", "error");
-            return;
-        }
-
-        const title = document.getElementById("musicTitle").value.trim();
-        const artist = document.getElementById("musicArtist").value.trim() || currentFolder;
-        const fileInput = document.getElementById("musicFile");
-        const file = fileInput.files[0];
-
-        if (!title || !file) {
-            setStatus("Preencha o nome completo da música e selecione o arquivo.", "error");
-            return;
-        }
-
-        if (!hasValidToken()) {
-            setStatus("❌ Chave do GitHub não configurada para enviar músicas.", "error");
-            return;
-        }
-
-        const btn = document.getElementById("btnAdd");
-        btn.disabled = true;
-
-        try {
-            const trackId = String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6);
-            const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-            const folderSlug = slugName(currentFolder);
-            const repoFilePath = `${MUSIC_BASE_DIR}/${folderSlug}/${trackId}_${cleanFileName}`;
-            const rawAudioUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${repoFilePath}`;
-
-            setStatus("Enviando arquivo de áudio para o GitHub...");
-            const base64Audio = await fileToBase64(file);
-            await repoContentsRequest(repoFilePath, "PUT", {
-                message: `Upload musica: ${title}`,
-                content: base64Audio,
-                branch: GITHUB_BRANCH
-            });
-
-            await saveAudioBlob(trackId, file);
-
-            if (!catalog[currentFolder]) catalog[currentFolder] = [];
-            catalog[currentFolder].push({
-                id: trackId,
-                title: title,
-                artist: artist,
-                folder: currentFolder,
-                filePath: repoFilePath,
-                remoteUrl: rawAudioUrl,
-                url: rawAudioUrl
-            });
-
-            setStatus("Atualizando catalog.json no GitHub...");
-            await syncCatalogToRepo(`Adiciona musica: ${title}`);
-
-            renderTracks();
-            document.getElementById("musicTitle").value = "";
-            document.getElementById("musicArtist").value = "";
-            fileInput.value = "";
-
-            setStatus(`✅ "${title}" enviada para o GitHub! Outros navegadores e celulares já podem ouvir.`, "success");
-        } catch (err) {
-            setStatus(`❌ Falha ao enviar música para o GitHub:\n${err.message}`, "error");
-        } finally {
-            btn.disabled = false;
-        }
-    }
-
-    async function removeTrack(index) {
-        const list = catalog[currentFolder] || [];
-        const item = list[index];
-        if (!item) return;
-        if (!confirm(`Remover "${item.title}"?`)) return;
-
-        const previousList = list.slice();
-        list.splice(index, 1);
-        renderTracks();
-
-        try {
-            setStatus("Atualizando catalog.json no GitHub...");
-            await syncCatalogToRepo(`Remove musica: ${item.title}`);
-            await deleteAudioBlob(item.id);
-            setStatus("✅ Música removida do GitHub!", "success");
-        } catch (err) {
-            catalog[currentFolder] = previousList;
-            renderTracks();
-            setStatus(`❌ Erro ao remover no GitHub:\n${err.message}`, "error");
-        }
-    }
-
-    function escapeHtml(text) {
-        return String(text || "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-    }
-
-    function renderTracks() {
-        const container = document.getElementById("tracksList");
-        if (!currentFolder || !catalog[currentFolder]) {
-            document.getElementById("trackCount").textContent = "0";
-            container.innerHTML = '<p style="color:#94a3b8;">Nenhuma pasta selecionada. Crie uma pasta acima.</p>';
-            return;
-        }
-
-        const list = catalog[currentFolder] || [];
-        document.getElementById("trackCount").textContent = list.length;
-        container.innerHTML = "";
-
-        if (!list.length) {
-            container.innerHTML = '<p style="color:#94a3b8;">Nenhuma música nesta pasta ainda.</p>';
-            return;
-        }
-
-        list.forEach((track, idx) => {
-            const div = document.createElement("div");
-            div.className = "track-item";
-            div.innerHTML = `
-                <div class="track-meta">
-                    <strong>${idx + 1}. ${escapeHtml(track.title)}</strong>
-                    <span>${escapeHtml(track.artist)}</span>
-                </div>
-                <button class="btn-delete" onclick="removeTrack(${idx})">Excluir</button>
-            `;
-            container.appendChild(div);
-        });
-    }
-</script>
-
+    carregarEstado();
+  </script>
 </body>
 </html>
