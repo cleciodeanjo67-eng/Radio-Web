@@ -226,7 +226,7 @@
     <div class="player-card">
       <div class="faixa-topo">
         <div id="fotoCantorBox" class="foto-cantor-box">
-          <img id="fotoCantorImg" alt="Foto do cantor" />
+          <img id="fotoCantorImg" alt="Foto do cantor ou banda" />
           <span class="placeholder-icone">🎤</span>
         </div>
         <div>
@@ -235,7 +235,7 @@
         </div>
       </div>
 
-      <audio id="audioPlayer"></audio>
+      <audio id="audioPlayer" preload="metadata"></audio>
 
       <div class="progresso-linha">
         <span id="tempoAtual">0:00</span>
@@ -259,13 +259,30 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCb2e5ygvIiUOjyk8GBrZY2VHWiGV2J40",
+      authDomain: "midia-indoor-tv.firebaseapp.com",
+      databaseURL: "https://midia-indoor-tv-default-rtdb.firebaseio.com",
+      projectId: "midia-indoor-tv",
+      storageBucket: "midia-indoor-tv.firebasestorage.app",
+      messagingSenderId: "109737905370",
+      appId: "1:109737905370:web:1cddd91892dd64255d69e3"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const configRef = ref(db, "radio_web_config");
+
     const STORAGE_KEY = "radio_web_mp3_state_v1";
-    const channel = new BroadcastChannel("radio_web_mp3_channel");
 
     let estado = {
       pastas: [],
       musicas: [],
+      fotosPastas: {},
       fotosCantores: {},
       pastaAtual: "",
       musicaAtualId: null
@@ -284,6 +301,12 @@
     const contadorFaixas = document.getElementById("contadorFaixas");
     const listaFaixas = document.getElementById("listaFaixas");
 
+    function normalizarLista(val) {
+      if (Array.isArray(val)) return val.filter(Boolean);
+      if (val && typeof val === "object") return Object.values(val).filter(Boolean);
+      return [];
+    }
+
     function formatarTempo(seg) {
       if (!isFinite(seg) || seg < 0) return "0:00";
       const m = Math.floor(seg / 60);
@@ -296,44 +319,28 @@
       fotoCantorBox.classList.toggle("girando", estaTocando);
     }
 
-    function obterFotoDaFaixa(faixa) {
-      if (!faixa) return "";
-      if (faixa.fotoCantor) return faixa.fotoCantor;
-      const chaveCantor = (faixa.cantor || "").trim().toLowerCase();
-      const chavePasta = (faixa.pasta || "").trim().toLowerCase();
-      const mapa = estado.fotosCantores || {};
-      if (chaveCantor && mapa[chaveCantor]) return mapa[chaveCantor];
-      if (chavePasta && mapa[chavePasta]) return mapa[chavePasta];
+    function obterFotoDaPasta(pasta) {
+      if (!pasta) return "";
+      const mapaPastas = estado.fotosPastas || {};
+      if (mapaPastas[pasta]) return mapaPastas[pasta];
+      const chaveMinuscula = pasta.trim().toLowerCase();
+      for (const [k, v] of Object.entries(mapaPastas)) {
+        if (k.trim().toLowerCase() === chaveMinuscula) return v;
+      }
       return "";
     }
 
-    function carregarEstado() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          estado = {
-            pastas: Array.isArray(parsed.pastas) ? parsed.pastas : [],
-            musicas: Array.isArray(parsed.musicas) ? parsed.musicas : [],
-            fotosCantores: parsed.fotosCantores && typeof parsed.fotosCantores === "object" ? parsed.fotosCantores : {},
-            pastaAtual: parsed.pastaAtual || "",
-            musicaAtualId: parsed.musicaAtualId || null
-          };
-        }
-      } catch (e) {}
-
-      const todasPastas = obterTodasPastas();
-      if (!estado.pastaAtual || !todasPastas.includes(estado.pastaAtual)) {
-        estado.pastaAtual = todasPastas[0] || "";
+    function obterFotoDaFaixa(faixa) {
+      if (faixa && faixa.fotoCantor) return faixa.fotoCantor;
+      const pastaRef = (faixa && faixa.pasta) || estado.pastaAtual || "";
+      const fotoPasta = obterFotoDaPasta(pastaRef);
+      if (fotoPasta) return fotoPasta;
+      if (faixa && faixa.cantor) {
+        const chaveCantor = faixa.cantor.trim().toLowerCase();
+        const mapaCantores = estado.fotosCantores || {};
+        if (mapaCantores[chaveCantor]) return mapaCantores[chaveCantor];
       }
-      renderizarTudo();
-    }
-
-    function salvarEstado() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
-      } catch (e) {}
-      channel.postMessage(estado);
+      return "";
     }
 
     function obterTodasPastas() {
@@ -346,6 +353,36 @@
 
     function obterMusicasDaPasta(pasta) {
       return (estado.musicas || []).filter((m) => m.pasta === pasta);
+    }
+
+    function aplicarDados(data) {
+      if (!data) return;
+      const faixaAnteriorId = estado.musicaAtualId;
+
+      estado = {
+        pastas: normalizarLista(data.pastas),
+        musicas: normalizarLista(data.musicas),
+        fotosPastas: data.fotosPastas && typeof data.fotosPastas === "object" ? data.fotosPastas : {},
+        fotosCantores: data.fotosCantores && typeof data.fotosCantores === "object" ? data.fotosCantores : {},
+        pastaAtual: data.pastaAtual || estado.pastaAtual || "",
+        musicaAtualId: data.musicaAtualId || faixaAnteriorId || null
+      };
+
+      const todasPastas = obterTodasPastas();
+      if (!estado.pastaAtual || !todasPastas.includes(estado.pastaAtual)) {
+        estado.pastaAtual = todasPastas[0] || "";
+      }
+
+      const faixasPasta = obterMusicasDaPasta(estado.pastaAtual);
+      if (faixasPasta.length && !faixasPasta.some((f) => f.id === estado.musicaAtualId)) {
+        estado.musicaAtualId = faixasPasta[0].id;
+      }
+
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
+      } catch (e) {}
+
+      renderizarTudo(faixaAnteriorId !== estado.musicaAtualId);
     }
 
     function renderizarSelectPastas() {
@@ -385,23 +422,10 @@
         .join("");
     }
 
-    function renderizarPlayerAtual() {
+    function renderizarPlayerAtual(mudouFaixa = false) {
       const faixa = (estado.musicas || []).find((m) => m.id === estado.musicaAtualId);
-      if (!faixa) {
-        tituloAtual.textContent = "Nenhuma música selecionada";
-        subtituloAtual.textContent = estado.pastaAtual ? `Pasta: ${estado.pastaAtual}` : "Escolha uma pasta";
-        fotoCantorImg.removeAttribute("src");
-        fotoCantorBox.classList.remove("com-foto");
-        audioPlayer.removeAttribute("src");
-        btnPlayPause.textContent = "▶";
-        atualizarGiroFoto();
-        return;
-      }
-
-      tituloAtual.textContent = faixa.nome;
-      subtituloAtual.textContent = [faixa.banda, faixa.cantor, faixa.pasta].filter(Boolean).join(" • ");
-
       const fotoUrl = obterFotoDaFaixa(faixa);
+
       if (fotoUrl) {
         if (fotoCantorImg.src !== fotoUrl) {
           fotoCantorImg.src = fotoUrl;
@@ -412,44 +436,56 @@
         fotoCantorBox.classList.remove("com-foto");
       }
 
-      if (audioPlayer.src !== faixa.src) {
+      if (!faixa || !faixa.src) {
+        tituloAtual.textContent = faixa ? faixa.nome : "Nenhuma música selecionada";
+        subtituloAtual.textContent = faixa ? "Áudio indisponível neste dispositivo" : (estado.pastaAtual ? `Pasta: ${estado.pastaAtual}` : "Escolha uma pasta");
+        audioPlayer.removeAttribute("src");
+        btnPlayPause.textContent = "▶";
+        atualizarGiroFoto();
+        return;
+      }
+
+      tituloAtual.textContent = faixa.nome;
+      subtituloAtual.textContent = [faixa.banda, faixa.cantor, faixa.pasta].filter(Boolean).join(" • ");
+
+      if (mudouFaixa || audioPlayer.src !== faixa.src) {
+        const estavaTocando = !audioPlayer.paused;
         audioPlayer.src = faixa.src;
+        audioPlayer.load();
+        if (estavaTocando) {
+          audioPlayer.play().catch(() => {});
+        }
       }
       atualizarGiroFoto();
     }
 
-    function renderizarTudo() {
+    function renderizarTudo(mudouFaixa = false) {
       renderizarSelectPastas();
-      renderizarPlayerAtual();
+      renderizarPlayerAtual(mudouFaixa);
       renderizarListaFaixas();
     }
 
     window.tocarMusicaPorId = (id) => {
       const faixa = (estado.musicas || []).find((m) => m.id === id);
-      if (!faixa) return;
+      if (!faixa || !faixa.src) return;
       estado.pastaAtual = faixa.pasta || estado.pastaAtual;
       estado.musicaAtualId = faixa.id;
-      salvarEstado();
-      renderizarTudo();
-      audioPlayer.src = faixa.src;
+      renderizarTudo(true);
       audioPlayer.play().catch(() => {});
     };
 
     selectPasta.addEventListener("change", () => {
       estado.pastaAtual = decodeURIComponent(selectPasta.value);
       const faixas = obterMusicasDaPasta(estado.pastaAtual);
-      if (faixas.length && !faixas.some((f) => f.id === estado.musicaAtualId)) {
-        estado.musicaAtualId = faixas[0].id;
-      }
-      salvarEstado();
-      renderizarTudo();
+      estado.musicaAtualId = faixas.length ? faixas[0].id : null;
+      renderizarTudo(true);
     });
 
     btnPlayPause.addEventListener("click", () => {
       const faixas = obterMusicasDaPasta(estado.pastaAtual);
       if (!estado.musicaAtualId && faixas.length) {
         estado.musicaAtualId = faixas[0].id;
-        renderizarPlayerAtual();
+        renderizarPlayerAtual(true);
       }
       if (!audioPlayer.src) return;
       if (audioPlayer.paused) {
@@ -498,21 +534,15 @@
       }
     });
 
-    channel.onmessage = (ev) => {
-      if (ev.data) {
-        estado = ev.data;
-        renderizarTudo();
-      }
-    };
+    try {
+      const cache = localStorage.getItem(STORAGE_KEY);
+      if (cache) aplicarDados(JSON.parse(cache));
+    } catch (e) {}
 
-    window.addEventListener("storage", (e) => {
-      if (e.key === STORAGE_KEY && e.newValue) {
-        estado = JSON.parse(e.newValue);
-        renderizarTudo();
-      }
+    onValue(configRef, (snapshot) => {
+      const data = snapshot.val();
+      if (data) aplicarDados(data);
     });
-
-    carregarEstado();
   </script>
 </body>
 </html>
